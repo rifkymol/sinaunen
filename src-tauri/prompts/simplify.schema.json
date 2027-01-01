@@ -1,7 +1,7 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["title", "text", "steps", "chart"],
+  "required": ["title", "text", "steps", "chart", "pictures"],
   "properties": {
     "title": { "type": "string" },
     "text": { "type": "array", "items": { "type": "string" } },
@@ -36,6 +36,18 @@
               "value": { "type": "number" }
             }
           }
+        }
+      }
+    },
+    "pictures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["figure", "after"],
+        "properties": {
+          "figure": { "type": "integer" },
+          "after": { "type": "integer" }
         }
       }
     }

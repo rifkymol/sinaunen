@@ -33,15 +33,19 @@ export const BigSquare = ({ status }: { status: Status | "waiting" }) => (
   <span data-mark="" className={`size-5 rounded ${status === "waiting" ? "bg-edge" : FILL[status]}`} />
 );
 
-export const Header = ({ children, right }: { children: ReactNode; right?: ReactNode }) => (
-  <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-7 py-2.5">
+/** The top of every screen. It is also the edge you move the window with, and it leaves room for the window buttons. */
+export const Header = ({ children, right }: { children?: ReactNode; right?: ReactNode }) => (
+  <header data-tauri-drag-region="" className="bar flex min-h-9 flex-none items-center justify-between gap-x-6 px-7">
     {children}
     {right}
   </header>
 );
 
+/** Everything below the top scrolls here, so the top and the menu stay in place. */
+export const Scroll = ({ children }: { children: ReactNode }) => <div data-scroll="" className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto">{children}</div>;
+
 export const Page = ({ width, className = "", children }: { width: string; className?: string; children: ReactNode }) => (
-  <main className={`mx-auto box-border flex w-full flex-1 flex-col px-7 pb-14 ${width} ${className}`}>{children}</main>
+  <Scroll><main className={`mx-auto box-border flex min-h-full w-full flex-col px-7 pb-14 ${width} ${className}`}>{children}</main></Scroll>
 );
 
 export const Title = ({ children, hero }: { children: ReactNode; hero?: boolean }) => (

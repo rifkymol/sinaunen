@@ -9,9 +9,16 @@ import Exam from "./screens/Exam";
 import Footer from "./screens/Footer";
 import Home from "./screens/Home";
 import NewCourse from "./screens/NewCourse";
+import Progress from "./screens/Progress";
 import ReviewPlan from "./screens/ReviewPlan";
 import Settings from "./screens/Settings";
+import Sidebar from "./screens/Sidebar";
 import Study from "./screens/Study";
+import WindowButtons, { mac } from "./screens/Window";
+import { Header } from "./ui";
+
+// These screens need all the room and attention.
+const ALONE: Screen["at"][] = ["connect", "study", "exam"];
 
 export default function App() {
   const [data, setData] = useState<Overview>();
@@ -50,19 +57,27 @@ export default function App() {
     },
   } || null, [data]);
 
-  if (!app) return problem ? <p className="p-7">Sinaunen couldn't open its data. {problem}</p> : null;
+  if (!app) return <><WindowButtons />{problem && <><Header /><p className="p-7">Sinaunen couldn't open its data. {problem}</p></>}</>;
+  const menu = !ALONE.includes(screen.at);
   return (
     <AppContext.Provider value={app}>
-      <div className="flex min-h-screen flex-col overflow-x-clip">
-        {screen.at === "home" && <Home />}
-        {screen.at === "connect" && <Connect />}
-        {screen.at === "new" && <NewCourse />}
-        {screen.at === "review" && <ReviewPlan course={screen.course} />}
-        {screen.at === "study" && <Study key={screen.chapter} id={screen.chapter} />}
-        {screen.at === "exam" && <Exam key={screen.course} id={screen.course} />}
-        {screen.at === "details" && <Details key={screen.chapter} id={screen.chapter} />}
-        {screen.at === "course" && <CourseChapters id={screen.course} />}
-        {screen.at === "settings" && <Settings />}
+      <WindowButtons />
+      <div className={`flex h-screen flex-col overflow-hidden ${mac ? "mac" : ""}`}>
+        <div className="flex min-h-0 flex-1">
+          {menu && <Sidebar at={screen.at} />}
+          <div className="flex min-w-0 flex-1 flex-col">
+            {screen.at === "home" && <Home />}
+            {screen.at === "connect" && <Connect />}
+            {screen.at === "new" && <NewCourse />}
+            {screen.at === "review" && <ReviewPlan course={screen.course} />}
+            {screen.at === "study" && <Study key={screen.chapter} id={screen.chapter} />}
+            {screen.at === "exam" && <Exam key={screen.course} id={screen.course} />}
+            {screen.at === "details" && <Details key={screen.chapter} id={screen.chapter} page={screen.page} back={screen.back} />}
+            {screen.at === "course" && <CourseChapters id={screen.course} back={screen.back} />}
+            {screen.at === "progress" && <Progress />}
+            {screen.at === "settings" && <Settings />}
+          </div>
+        </div>
         {screen.at !== "connect" && app.data.ai && <Footer ai={app.data.ai} />}
       </div>
     </AppContext.Provider>

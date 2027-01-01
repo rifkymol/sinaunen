@@ -3,6 +3,7 @@ import { aiTitle, type Ai, type Found } from "../api";
 import { choose, current, effortTitle, findAi, readModels, useModels } from "../models";
 import { Button, RefreshButton } from "../ui";
 import { Spinner } from "../waiting";
+import { Remaining } from "./Usage";
 
 type Pick = (ai: Ai) => void;
 const NAMES: Ai["name"][] = ["codex", "claude"];
@@ -57,22 +58,23 @@ function Effort({ ai, onPick }: { ai: Ai; onPick: Pick }) {
   );
 }
 
-/** Opens above the bottom line: the AIs on the left, their models on the right, and the effort below. */
-export function ModelPanel({ ai, onPick }: { ai: Ai; onPick: Pick }) {
+/** Opens above the bottom line: what's left, then the AIs with their models, and the effort below. */
+export function AiPanel({ ai, onPick }: { ai: Ai; onPick: Pick }) {
   const all = useModels(), [peek, setPeek] = useState(ai.name);
   const f = all.found?.find((x) => x.name === peek);
   useEffect(() => findAi(), []);
   return (
-    <section data-pop="" aria-label="AI, model and effort" className="absolute bottom-[calc(100%+8px)] left-4 w-[460px] max-w-[calc(100%-32px)] overflow-hidden rounded-xl border border-[#3A3A3A] bg-[#1A1A1A] text-sm text-ink shadow-2xl">
+    <section data-pop="" aria-label="AI and usage" className="absolute bottom-[calc(100%+8px)] left-4 max-h-[calc(100vh-100px)] w-[460px] max-w-[calc(100%-32px)] overflow-x-hidden overflow-y-auto rounded-xl border border-[#3A3A3A] bg-[#1A1A1A] text-sm text-ink shadow-2xl">
+      <div className="border-b border-line pt-0.5 pr-4 pb-3 pl-4"><Remaining name={ai.name} /></div>
       <div className="flex items-center justify-between border-b border-line py-0.5 pr-2 pl-4">
-        <span className="font-semibold">Model</span>
+        <h3 className="font-semibold">Model</h3>
         <RefreshButton busy={all[peek].reading} label="Refresh models" onClick={() => { findAi(true); readModels(peek, true); }} />
       </div>
       <div className="flex">
         <div role="group" aria-label="AI" className="flex w-32 flex-none flex-col gap-0.5 border-r border-line p-2">
           {NAMES.map((name) => <button key={name} type="button" aria-pressed={name === peek} className={`min-h-10 rounded-md px-2.5 text-left ${name === peek ? "bg-pick font-medium" : "text-dim hover:text-ink"}`} onClick={() => setPeek(name)}>{aiTitle({ name })}</button>)}
         </div>
-        <div className="h-[264px] min-w-0 flex-1 overflow-y-auto p-2">
+        <div className="h-[212px] min-w-0 flex-1 overflow-y-auto p-2">
           {peek === ai.name || ready(f) ? <ModelList name={peek} ai={ai} onPick={onPick} /> : <div className="px-3 py-3 text-dim">{f ? <Help f={f} /> : all.found ? "Not found." : <span className="flex items-center gap-2.5"><Spinner />Looking</span>}</div>}
         </div>
       </div>
@@ -109,7 +111,8 @@ export default function AiPicker({ ai, onPick }: { ai: Ai | null; onPick: Pick }
         </div>
       )}
       {ai && (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-7 pt-3">
+          <Remaining name={ai.name} exact />
           <section aria-label="Model" className="flex flex-col gap-1"><h3 className="text-dim">Model</h3><div className="-mx-3"><ModelList name={ai.name} ai={ai} onPick={onPick} /></div></section>
           <section aria-label="Effort"><h3 className="text-dim">Effort</h3><Effort ai={ai} onPick={onPick} /></section>
         </div>

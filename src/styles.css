@@ -24,7 +24,6 @@ body {
 }
 
 html {
-  scrollbar-color: #4a4a4a transparent;
 }
 
 button:not(:disabled) {
@@ -34,6 +33,72 @@ button:not(:disabled) {
 :focus-visible {
   outline: 2px solid var(--color-ink);
   outline-offset: 2px;
+}
+
+/* Thin scrollbars without arrows, in the colors of the app. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 5px;
+  background: #4a4a4a content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: #6e6e6e;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* The window buttons sit on top of every screen, so its top leaves room for them. */
+.bar {
+  padding-right: 156px;
+}
+.mac .bar {
+  padding-right: 28px;
+}
+.mac > div > div:only-child .bar {
+  padding-left: 88px;
+}
+.mac .sidebar {
+  padding-top: 42px;
+}
+
+/* The name of a button that shows only an icon. */
+.tip {
+  position: absolute;
+  z-index: 5;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 28px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+  white-space: nowrap;
+}
+.tip-right {
+  left: calc(100% + 8px);
+}
+.tip-left {
+  right: calc(100% + 8px);
+}
+.tip-below {
+  top: calc(100% + 2px);
+}
+.icon-button:is(:hover, :focus-visible) > .tip {
+  opacity: 1;
+  transition-delay: 0.1s;
+}
+
+/* After a click the name has done its job, and it would cover what the click opened. */
+.icon-button:focus:not(:focus-visible) > .tip {
+  opacity: 0;
 }
 
 /* The celebration covers everything, so the page behind it can't scroll. */
@@ -218,6 +283,9 @@ textarea:focus-visible {
 /* Only shown when a wait turns out not to be instant. */
 .wait-late {
   animation: wait-show 0.15s 0.25s backwards;
+}
+.wait-done {
+  animation: wait-show 0.35s;
 }
 @keyframes wait-show {
   from {

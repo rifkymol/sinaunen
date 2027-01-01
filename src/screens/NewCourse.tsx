@@ -7,6 +7,7 @@ import { readDocument } from "../document";
 import { changeScreen } from "../motion";
 import type { Sheet } from "../paginate";
 import { forgetPdf, openPdf, readPages } from "../pdf";
+import { simplifier } from "../simplify";
 import { Button, Header, Page, plural, Problem, Title } from "../ui";
 import { Loading, ReadingPages, Splitting } from "../waiting";
 
@@ -24,7 +25,15 @@ export default function NewCourse() {
   const [opening, setOpening] = useState(false);
   // While a plan is made: how many pages are read, then "splitting".
   const [making, setMaking] = useState<number | "splitting">();
-  const stopped = useRef(false);
+  const stopped = useRef(false), asking = useRef(false);
+  // Leaving the screen stops the work, and nothing jumps back to it later.
+  useEffect(() => {
+    stopped.current = false;
+    return () => {
+      stopped.current = true;
+      if (asking.current) void api.stop();
+    };
+  }, []);
   const [problem, setProblem] = useState("");
   const [over, setOver] = useState(false);
 
@@ -34,6 +43,7 @@ export default function NewCourse() {
     try {
       const [id, name, kind] = await api.importFile(path);
       forgetPdf();
+      simplifier.forget();
       if (kind === "pdf") setFile({ id, name, pages: (await openPdf(id)).numPages, sheets: [], notes: [] });
       else {
         const { sheets, notes } = await readDocument(id, kind, path);
@@ -63,9 +73,12 @@ export default function NewCourse() {
       });
       if (stopped.current) return;
       setMaking("splitting");
-      await api.makePlan(file.id, pages, file.sheets.map((s) => s.html), minutes, days);
+      asking.current = true;
+      await api.makePlan(file.id, pages, file.sheets.map((s) => s.html), minutes, days).finally(() => { asking.current = false; });
+      if (stopped.current) return;
       await go({ at: "review", course: file.id });
     } catch (e) {
+      if (stopped.current) return;
       const fail = toFail(e);
       changeScreen(() => {
         if (fail.kind !== "cancelled") setProblem(fail.message);
@@ -93,7 +106,9 @@ export default function NewCourse() {
   if (file && making !== undefined) {
     const splitting = making === "splitting";
     return (
-      <Page width="max-w-[640px]" className="items-center justify-center gap-6 pt-14 text-center">
+      <>
+      <Header />
+      <Page width="max-w-[640px]" className="items-center justify-center gap-6 text-center">
         {splitting ? <Splitting /> : <ReadingPages done={making} total={file.pages} />}
         <div className="flex flex-col gap-2">
           <div role="status"><Title>{splitting ? "Splitting it into chapters" : "Reading your file"}</Title></div>
@@ -101,6 +116,7 @@ export default function NewCourse() {
         </div>
         <Button look="link" onClick={stop}>Stop</Button>
       </Page>
+      </>
     );
   }
   return (

@@ -17,6 +17,9 @@ Follow [Run it](README.md#run-it) in the README. To keep test data away from you
 | `src/screens/` | One file for each screen (React) |
 | `src/motion.ts` | Animations that play once |
 | `src/waiting.tsx` | Animations while something loads (the movement is in `src/styles.css`) |
+| `src/icons.tsx` | The icons and the buttons that use them |
+| `src/simplify.ts` | Simplifying a chapter page by page |
+| `src/figures.ts` | Finding the pictures on a PDF page |
 | `src/calendar.ts` | The progress squares |
 | `src/document.ts` | Turning Word and Markdown files into pages |
 | `src-tauri/src/rules.rs` | When a chapter is passed |

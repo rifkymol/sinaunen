@@ -5,14 +5,18 @@ import { RefreshButton } from "../ui";
 import { Spinner } from "../waiting";
 import { ago, isLow, lowest, readUsage, resetsIn, resetsOn, useUsage, windowName, type Name } from "../usage";
 
+/** Asks for the numbers again. */
+const Fresh = ({ name }: { name: Name }) => {
+  const u = useUsage()[name];
+  return <span className="flex items-center gap-0.5 text-[13px] text-dim"><span role="status">{u.reading ? "Updating" : u.readAt ? ago(u.readAt) : ""}</span><RefreshButton busy={u.reading} label="Refresh usage" onClick={() => readUsage(name)} /></span>;
+};
+
 const Left = ({ limit }: { limit: Limit }) => <span className={`font-semibold tabular-nums ${isLow(limit) ? "text-again" : "text-ink"}`}>{limit.left}%</span>;
 
-export const Refresh = ({ name }: { name: Name }) => <RefreshButton busy={useUsage()[name].reading} label="Refresh usage" onClick={() => readUsage(name)} />;
-
-/** The short version on the bottom line: "Codex 87% week". Only for the AI in use. */
+/** The short version on the bottom line: "Codex 87% week left". Only for the AI in use. */
 export function UsageLine({ ai }: { ai: Ai }) {
   const u = useUsage()[ai.name], low = lowest(u.limits, ai.model);
-  return <>Remaining <span className="ml-3 inline-flex items-center gap-1.5">{aiTitle(ai)} {low ? <><Left limit={low} /> {windowName(low).toLowerCase()}</> : u.readAt ? "unavailable" : <><Spinner className="size-3!" />checking</>}</span></>;
+  return <span className="inline-flex items-center gap-1.5">{aiTitle(ai)} {low ? <><Left limit={low} /> {windowName(low).toLowerCase()} left</> : !u.readAt && <Spinner className="size-3!" />}</span>;
 }
 
 function Limits({ name, exact }: { name: Name; exact?: boolean }) {
@@ -39,32 +43,12 @@ function Limits({ name, exact }: { name: Name; exact?: boolean }) {
   );
 }
 
-/** Opens above the bottom line: every limit of the AI in use. */
-export function UsagePanel({ name }: { name: Name }) {
-  const u = useUsage()[name];
+/** Every limit of the AI in use, with a button to look again. */
+export function Remaining({ name, exact }: { name: Name; exact?: boolean }) {
   return (
-    <section aria-label="Usage" data-pop="" className="absolute bottom-[calc(100%+8px)] left-4 w-[400px] max-w-[calc(100%-32px)] overflow-hidden rounded-xl border border-[#3A3A3A] bg-[#1A1A1A] text-sm text-ink shadow-2xl">
-      <div className="flex items-center justify-between border-b border-line py-0.5 pr-2 pl-4">
-        <span className="font-semibold">{aiTitle({ name })}</span>
-        <span className="flex items-center gap-0.5 text-[13px] text-dim"><span role="status">{u.reading ? "Updating" : u.readAt ? ago(u.readAt) : ""}</span><Refresh name={name} /></span>
-      </div>
-      <div className="px-4 pt-3.5 pb-4"><Limits name={name} /></div>
+    <section aria-label="Usage">
+      <div className="flex items-center justify-between gap-4"><h3 className={exact ? "text-dim" : "font-semibold"}>Left on your {aiTitle({ name })} plan</h3><Fresh name={name} /></div>
+      <div className="pt-1.5 pb-1"><Limits name={name} exact={exact} /></div>
     </section>
-  );
-}
-
-/** The same numbers in Settings, with the exact times. */
-export function UsagePage({ name }: { name: Name }) {
-  const u = useUsage()[name];
-  useEffect(() => readUsage(name, 60_000), [name]);
-  return (
-    <>
-      <div className="flex items-center justify-between gap-6">
-        <h2 className="text-[28px] leading-tight font-semibold tracking-[-0.015em]">Usage</h2>
-        <span className="flex items-center gap-0.5 text-[13px] text-dim">{u.readAt > 0 && ago(u.readAt)}<Refresh name={name} /></span>
-      </div>
-      <p className="mt-1.5 mb-6 text-dim">What's left of your {aiTitle({ name })} plan. Checking this doesn't use any of it.</p>
-      <Limits name={name} exact />
-    </>
   );
 }

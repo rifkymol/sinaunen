@@ -8,8 +8,9 @@ export type Screen =
   | { at: "review"; course: number }
   | { at: "study"; chapter: number }
   | { at: "exam"; course: number }
-  | { at: "details"; chapter: number }
-  | { at: "course"; course: number }
+  | { at: "details"; chapter: number; page?: number; back?: "progress" }
+  | { at: "course"; course: number; back?: "progress" }
+  | { at: "progress" }
   | { at: "settings" };
 
 export type AppState = {

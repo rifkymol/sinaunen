@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { paginate, type Block } from "./paginate";
+import { paginate, order, type Block } from "./paginate";
 
 const text = (name: string, length = 600): Block => ({ html: `<p>${name}</p>`, text: name.padEnd(length, "."), level: 0, pictures: 0 });
 const heading = (name: string, level = 1): Block => ({ html: `<h${level}>${name}</h${level}>`, text: name, level, pictures: 0 });
@@ -22,4 +22,9 @@ test("a big heading starts a new page, unless the page just began", () => {
 
 test("headings are never left alone at the bottom", () => {
   expect(look([text("a"), text("b", 1000), heading("Two", 3), heading("Two point one", 4), text("c")])).toEqual(["a b", "Two Two point one c"]);
+});
+
+test("the page on screen comes first, then the next ones, then the earlier ones", () => {
+  expect(order([3, 4, 5, 6], 5)).toEqual([5, 6, 4, 3]);
+  expect(order([3, 4], 3)).toEqual([3, 4]);
 });

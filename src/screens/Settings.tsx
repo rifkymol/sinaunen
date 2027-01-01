@@ -1,22 +1,25 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, toFail, type Ai, type Course } from "../api";
 import { useApp } from "../app-context";
 import { change } from "../motion";
-import { Button, Header, plural, Problem } from "../ui";
+import { readUsage } from "../usage";
+import { Button, Header, plural, Problem, Scroll } from "../ui";
 import AiPicker from "./AiPicker";
-import { UsagePage } from "./Usage";
 
-const PAGES = [["ai", "AI"], ["usage", "Usage"], ["courses", "Courses"]] as const;
+const PAGES = [["ai", "AI and usage"], ["courses", "Courses"]] as const;
 
 export default function Settings() {
-  const { data, go, refresh } = useApp();
+  const { data, refresh } = useApp();
   const [page, setPage] = useState<(typeof PAGES)[number][0]>("ai");
   const courses = data.courses.filter((c) => c.status !== "draft");
   const pick = (ai: Ai) => void api.setAi(ai).then(refresh);
+  const name = data.ai?.name;
+  useEffect(() => { if (name) readUsage(name, 60_000); }, [name]);
   return (
     <>
-      <Header><Button look="plain" onClick={() => void go({ at: "home" })}>Back</Button></Header>
-      <div data-in="" className="mx-auto flex w-full max-w-[1016px] flex-1 flex-wrap items-start gap-x-18 gap-y-8 px-7 pt-6 pb-12">
+      <Header />
+      <Scroll>
+      <div data-in="" className="mx-auto flex w-full max-w-[1016px] flex-1 flex-wrap items-start gap-x-18 gap-y-8 px-7 pt-3 pb-12">
         <nav aria-label="Settings" className="flex w-44 flex-col">
           <h1 className="mb-3 px-3 text-xl font-semibold">Settings</h1>
           {PAGES.map(([key, name]) => (
@@ -27,11 +30,11 @@ export default function Settings() {
         <main data-side="" className="max-w-[620px] min-w-0 flex-[1_1_420px]">
           {page === "ai" ? (
             <>
-              <h2 className="text-[28px] leading-tight font-semibold tracking-[-0.015em]">AI</h2>
-              <p className="mt-1.5 mb-4 text-dim">This AI plans your course and checks your explanations. It uses your own plan, on this computer.</p>
+              <h2 className="text-[28px] leading-tight font-semibold tracking-[-0.015em]">AI and usage</h2>
+              <p className="mt-1.5 mb-4 text-dim">This AI plans your course and checks your explanations, using your own plan.</p>
               <AiPicker ai={data.ai} onPick={pick} />
             </>
-          ) : page === "usage" ? data.ai && <UsagePage name={data.ai.name} /> : (
+          ) : (
             <>
               <h2 className="text-[28px] leading-tight font-semibold tracking-[-0.015em]">Courses</h2>
               <p className="mt-1.5 mb-4 text-dim">You take one course at a time. Ending it keeps your progress, so you can resume it later.</p>
@@ -40,6 +43,7 @@ export default function Settings() {
           )}
         </main>
       </div>
+      </Scroll>
     </>
   );
 }

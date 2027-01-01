@@ -14,15 +14,15 @@ A desktop app that helps you finish the book you keep meaning to study. Add a PD
 ## How it works
 
 1. **Add a PDF, Word, or Markdown file.** AI splits it into chapters that fit the time you have each day.
-2. **Read today's chapter.** You see the real pages, images included. If a page is hard, press Simplify for an easier explanation. Later chapters stay locked, so there is only one thing to do.
-3. **Explain it back.** Write it as if you were teaching a friend, in any language. This is the Feynman technique, a kind of [learning by teaching](https://en.wikipedia.org/wiki/Learning_by_teaching).
-4. **See what's missing.** AI compares your text with the chapter's key ideas. It asks questions about the gaps instead of giving you the answer.
+2. **Read today's chapter.** You see the real pages, images included. If a chapter is hard, Simplify puts an easier explanation next to every page, with the pictures it talks about. Later chapters stay locked, so there is only one thing to do.
+3. **Close the book and explain it back.** Write it from memory, as if you were teaching a friend, in any language. This is the Feynman technique, a kind of [learning by teaching](https://en.wikipedia.org/wiki/Learning_by_teaching).
+4. **See what's missing.** AI compares your text with the chapter's key ideas. It asks questions about the gaps instead of giving you the answer, and those questions stay next to the page when you read again.
 5. **Pass, and the day turns green.** If you miss a day, the plan moves back a day.
 6. **Take the final exam.** When every chapter is passed, you answer new questions about the whole book. If you don't pass yet, you only go back to the chapters you missed.
 
 | Read | Simplify |
 | --- | --- |
-| ![A page of the original with notes next to it](docs/screenshots/read.png) | ![An easier explanation of a page, with a small diagram](docs/screenshots/simple.png) |
+| ![A page of the original, with feedback from the last try next to it](docs/screenshots/read.png) | ![The original page and an easier explanation side by side, with a picture from the page](docs/screenshots/simple.png) |
 
 The line at the bottom always shows how much of your AI plan is left, so a check doesn't stop halfway by surprise.
 
@@ -65,7 +65,7 @@ The first start takes a few minutes, because Rust builds everything once.
 
 - Courses, explanations, and notes stay in one folder on your computer. There is no account and no server.
 - Sinaunen runs the Claude Code CLI or Codex CLI that is already on your computer, so it uses your own plan and its limits. It never reads your password or sign-in.
-- The text of your file, a picture of a page when you simplify it, and your explanations are sent to the AI you choose. Don't add material that you aren't allowed to share with it.
+- The text of your file, pictures of the pages when you simplify a chapter, and your explanations are sent to the AI you choose. Don't add material that you aren't allowed to share with it.
 - AI can be wrong. If it missed something you did explain, press **I did explain this**, point at the sentence, and it looks again.
 
 Sinaunen is an independent project. It is not made or endorsed by Anthropic or OpenAI.

@@ -20,7 +20,8 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  read[Read the chapter] --> explain[Explain it]
+  read[Read the chapter] --> closed[Close the book]
+  closed --> explain[Explain it from memory]
   explain --> check["AI marks each key idea:<br>covered, partial, missing, or wrong"]
   check --> proof{"Is the quoted proof<br>really in the text?"}
   proof -- no --> missing[That idea counts as missing]
@@ -29,7 +30,7 @@ flowchart TD
   rule -- no --> second["Second look at the<br>ideas that failed"]
   second --> final{Enough now?}
   final -- no --> hints[Hints and pages to read again]
-  hints --> explain
+  hints --> read
   rule -- yes --> copied{"Copied from<br>the chapter?"}
   final -- yes --> copied
   copied -- yes --> question[One question to answer]
@@ -37,6 +38,7 @@ flowchart TD
   copied -- no --> passed
 ```
 
+- **The book stays closed** while you explain, also when you leave and come back. It opens again after the check. You can open it earlier, but that clears your text.
 - **Key ideas** are written once for each chapter. Each one needs a quote that really exists in the material, or it is dropped. Every try is judged against the same list.
 - **The pass rule is code, not AI.** No idea may be wrong, every required idea must be at least partly there, and 70% of the required ideas must be fully covered.
 - **A second look can only help.** When two checks disagree, the better result counts.
@@ -44,10 +46,11 @@ flowchart TD
 
 ## Simplify
 
-1. **You ask for it, one page at a time.** The page always starts as the original.
-2. **AI gets the page as text and as a picture,** so it can also explain a diagram or a chart.
-3. **Code checks the drawings.** If a number isn't in the page's text, the chart says "Read from the picture" or "Example numbers".
-4. **The result is saved,** so opening it again costs nothing. You can ask for another explanation.
+1. **You ask for it, one chapter at a time.** The page you are on comes first, and two pages are made at the same time. The original stays next to it.
+2. **AI gets each page as text and as a picture,** so it can also explain a diagram or a chart.
+3. **Code finds the pictures on the page, and AI chooses which ones help.** The app then cuts them from your file. They are never redrawn.
+4. **Code checks the drawings.** If AI adds a chart and a number isn't in the page's text, the chart says "Read from the picture" or "Example numbers".
+5. **Every finished page is saved,** so opening it again costs nothing. It stops when you press Stop, go back to your plan, or reach a limit, and continues later with the pages that are left.
 
 Your own explanation is still checked against the original. Copying the simple version counts as copying.
 

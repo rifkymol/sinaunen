@@ -1,6 +1,7 @@
 // Every call to the Rust side, with the shapes it returns.
 import { invoke } from "@tauri-apps/api/core";
 import type { Kind } from "./document";
+import type { Area } from "./figures";
 
 export type Ai = { name: "codex" | "claude"; model: string; effort: string };
 export type Model = { id: string; name: string; efforts: string[]; default_effort: string; is_default: boolean };
@@ -22,6 +23,8 @@ export type Chapter = {
   note: string;
   draft: string;
   tried_today: boolean;
+  /** The learner is explaining from memory. */
+  closed: boolean;
 };
 
 export type Course = {
@@ -75,7 +78,11 @@ export type Simple = {
   text: string[];
   steps: { label: string; note: string }[];
   chart: { title: string; unit: string; numbers: "page" | "picture" | "example" | "none"; bars: { label: string; value: number }[] };
+  /** Pictures from the page itself, each below a paragraph. */
+  pictures: { figure: number; after: number; area: Area }[];
 };
+
+export type Progress = { days: number; looks: { chapter_id: number; page: number; idea: string; tries: number }[]; scores: [course: number, right: number, questions: number][] };
 
 export type Overview = { today: string; ai: Ai | null; courses: Course[] };
 export type Fail = { kind: "limit" | "signed_out" | "missing" | "slow" | "cancelled" | "other"; message: string };
@@ -93,6 +100,13 @@ function save(command: "save_note" | "save_draft" | "save_reply", args: { chapte
   });
 }
 
+/** Runs after everything that is still being saved. */
+const inTurn = (act: () => Promise<void>) => {
+  const done = saving.then(act);
+  saving = done.catch(() => {});
+  return done;
+};
+
 // These calls use some of the learner's plan, also when they fail or are stopped.
 let used: (name: Ai["name"]) => void = () => {}, chosen: Ai | null = null;
 export const onAiUsed = (tell: typeof used) => { used = tell; };
@@ -104,11 +118,7 @@ export const api = {
   models: (name: Ai["name"]) => invoke<Model[]>("models", { name }),
   findAi: () => invoke<Found[]>("find_ai"),
   // Waits its turn too, so the last choice always wins.
-  setAi: (ai: Ai) => {
-    const done = saving.then(() => invoke<void>("set_ai", { ai }));
-    saving = done.catch(() => {});
-    return done;
-  },
+  setAi: (ai: Ai) => inTurn(() => invoke<void>("set_ai", { ai })),
   importFile: (path: string) => invoke<[number, string, Kind]>("import_file", { path }),
   readFile: (course: number) => invoke<ArrayBuffer>("read_file", { course }),
   nearbyPicture: (path: string, src: string) => invoke<string>("nearby_picture", { path, src }),
@@ -119,7 +129,10 @@ export const api = {
   deleteCourse: (course: number) => invoke<void>("delete_course", { course }),
   prepare: (chapter: number) => asks<void>("prepare", { chapter }),
   simplePage: (course: number, page: number) => invoke<Simple | null>("simple_page", { course, page }),
-  simplifyPage: (course: number, page: number, image: string) => asks<Simple>("simplify_page", { course, page, image }),
+  simplifyPage: (course: number, page: number, image: string, figures: Area[]) => asks<Simple>("simplify_page", { course, page, image, figures }),
+  stopSimplify: () => invoke<void>("stop_simplify"),
+  closeBook: (chapter: number, closed: boolean) => inTurn(() => invoke<void>("close_book", { chapter, closed })),
+  progress: () => invoke<Progress>("progress"),
   saveNote: (chapter: number, text: string) => save("save_note", { chapter, text }),
   saveDraft: (chapter: number, text: string) => save("save_draft", { chapter, text }),
   check: (chapter: number, text: string) => saving.then(() => asks<Attempt>("check", { chapter, text })),

@@ -6,11 +6,6 @@ import { change, changeZoom, playPassed } from "../motion";
 import { Button, Header, Page, plural } from "../ui";
 import { Legend, PlanGrid, YearGrid } from "./Grid";
 
-const SettingsButton = () => {
-  const { go } = useApp();
-  return <Button look="plain" onClick={() => void go({ at: "settings" })}>Settings</Button>;
-};
-const Brand = () => <span className="font-semibold">Sinaunen</span>;
 const BigTitle = ({ children, hero }: { children: string; hero?: boolean }) => (
   <h2 data-focus="" {...(hero ? { "data-hero": "" } : {})} className={`leading-none font-semibold tracking-[-0.04em] text-balance wrap-anywhere ${children.length > 34 ? "text-[52px]" : "text-[76px]"}`}>{children}</h2>
 );
@@ -53,8 +48,8 @@ function Dashboard({ course }: { course: Course }) {
 
   return (
     <>
-      <Header right={<SettingsButton />}><Brand /></Header>
-      <Page width="max-w-[1136px]" className="gap-9 pt-10">
+      <Header />
+      <Page width="max-w-[1136px]" className="gap-9 pt-3">
         <div data-in="" className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
           <div className="flex flex-col gap-1">
             <h1 className="text-xl font-semibold tracking-[-0.01em]">{course.name}</h1>
@@ -154,7 +149,7 @@ function Empty() {
   const resume = (c: Course) => void api.startCourse(c.id).then(() => go({ at: "home" }), refresh);
   return (
     <>
-      <Header right={<SettingsButton />}><Brand /></Header>
+      <Header />
       <Page width="max-w-[892px]" className="gap-16 pt-12">
         <section data-in="" className="flex flex-col items-start">
           <h1 className="text-[76px] leading-none font-semibold tracking-[-0.04em] text-balance">{courses.length ? "What will you learn next?" : "What do you want to learn?"}</h1>

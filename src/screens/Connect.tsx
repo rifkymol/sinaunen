@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, type Ai } from "../api";
 import { useApp } from "../app-context";
+import { Logo } from "../icons";
 import { Button, Header, Page, Title } from "../ui";
 import AiPicker from "./AiPicker";
 
@@ -9,7 +10,7 @@ export default function Connect() {
   const [ai, setAi] = useState<Ai | null>(null);
   return (
     <>
-      <Header><span className="flex min-h-11 items-center font-semibold">Sinaunen</span></Header>
+      <Header><span className="pt-3.5"><Logo /></span></Header>
       <Page width="max-w-[560px]" className="gap-8 pt-18">
         <div data-in="" className="flex flex-col gap-1.5">
           <Title>Connect your AI</Title>

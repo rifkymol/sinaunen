@@ -2,6 +2,7 @@
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { api } from "./api";
+import { findFigures, type Area } from "./figures";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -61,4 +62,24 @@ export async function pagePicture(course: number, n: number): Promise<string> {
   canvas.height = Math.floor(viewport.height);
   await page.render({ canvas, viewport }).promise;
   return canvas.toDataURL("image/jpeg", 0.85).split(",")[1]!;
+}
+
+/** Where the pictures and drawings are on a page. A page that can't be read this way has none. */
+export async function pageFigures(course: number, n: number): Promise<Area[]> {
+  const page = await (await openPdf(course)).getPage(n);
+  return findFigures(page, page.getViewport({ scale: 1 }), pdfjs.OPS).catch((e: unknown) => {
+    console.warn("No figures found", e);
+    return [];
+  });
+}
+
+/** Draws one part of a page, a bit larger than on the page and sharp on every screen. */
+export async function drawArea(course: number, n: number, [x, y, w, h]: Area, canvas: HTMLCanvasElement) {
+  const page = await (await openPdf(course)).getPage(n), plain = page.getViewport({ scale: 1 });
+  const wide = Math.min(590, w * plain.width * 1.5), scale = (wide / (w * plain.width)) * Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 3);
+  const viewport = page.getViewport({ scale, offsetX: -x * plain.width * scale, offsetY: -y * plain.height * scale });
+  canvas.width = Math.round(w * plain.width * scale);
+  canvas.height = Math.round(h * plain.height * scale);
+  canvas.style.width = `${Math.round(wide)}px`;
+  await page.render({ canvas, viewport }).promise;
 }

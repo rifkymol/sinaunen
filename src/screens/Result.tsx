@@ -1,17 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { aiTitle, api, toFail, type Attempt, type Chapter, type Fail, type Status, type Verdict } from "../api";
+import { aiTitle, api, toFail, type Attempt, type Chapter, type Fail, type Verdict } from "../api";
 import { useApp } from "../app-context";
 import { change, playResult } from "../motion";
 import { lowest, resetsOn, useUsage } from "../usage";
 import { BigSquare, Button, capital, Page, plural, Problem, Square, Title, word } from "../ui";
 import { ReadingLines, Spinner } from "../waiting";
-
-export const needsWork = (v: Verdict) => v.status === "wrong" || (v.required && v.status !== "covered");
-const KIND: Record<Status, string> = { wrong: "Doesn't match the chapter", partial: "Almost there", missing: "Not explained yet", covered: "" };
+import { KIND, needsWork } from "./Feedback";
 
 type Props = {
   chapter: Chapter; text: string; attempt?: Attempt; fail?: Fail; isLast: boolean; setAttempt: (a: Attempt) => void;
-  onCheck: () => void; onRewrite: () => void; onRead: (page: number) => void; onDone: (then: "next" | "finish") => void;
+  onCheck: () => void; onRewrite: () => void; onRead: () => void; onDone: (then: "next" | "finish") => void;
 };
 
 export default function Result({ chapter, text, attempt, fail, isLast, setAttempt, onCheck, onRewrite, onRead, onDone }: Props) {
@@ -48,7 +46,7 @@ export default function Result({ chapter, text, attempt, fail, isLast, setAttemp
             <Button look="link" onClick={() => document.getElementById("choose-ai")?.click()}>Switch AI</Button>
           </div>
         )}
-        {outcome === "again" && <div data-late=""><Button onClick={onRewrite}>Edit my explanation</Button></div>}
+        {outcome === "again" && <div data-late="" className="flex flex-wrap items-center gap-x-6 gap-y-1"><Button onClick={onRead}>Read with this feedback</Button><Button look="link" onClick={onRewrite}>Edit my explanation now</Button></div>}
         {outcome === "passed" && (
           <div data-late="" className="mt-1 flex flex-wrap gap-3">
             {!isLast && <Button onClick={() => onDone("next")}>Next chapter</Button>}
@@ -58,7 +56,7 @@ export default function Result({ chapter, text, attempt, fail, isLast, setAttemp
       </section>
       {attempt && outcome === "again" && (
         <section data-late="" aria-label="Needs work" className="flex flex-col gap-5.5">
-          {weak.map((v) => <Weak key={v.id} verdict={v} attempt={attempt} text={attempt.text || text} setAttempt={setAttempt} onRead={onRead} />)}
+          {weak.map((v) => <Weak key={v.id} verdict={v} attempt={attempt} text={attempt.text || text} setAttempt={setAttempt} />)}
         </section>
       )}
       {attempt?.term && outcome === "again" && (
@@ -82,7 +80,7 @@ const Ideas = ({ title, list }: { title: string; list: Verdict[] }) => (
   </section>
 );
 
-function Weak({ verdict: v, attempt, text, setAttempt, onRead }: { verdict: Verdict; attempt: Attempt; text: string; setAttempt: (a: Attempt) => void; onRead: (page: number) => void }) {
+function Weak({ verdict: v, attempt, text, setAttempt }: { verdict: Verdict; attempt: Attempt; text: string; setAttempt: (a: Attempt) => void }) {
   const [state, setState] = useState<"closed" | "picking" | "looking">("closed");
   const [note, setNote] = useState("");
   const sentences = text.split(/(?<=[.!?])\s+|\n+/).filter((s) => /\p{L}/u.test(s));
@@ -106,8 +104,7 @@ function Weak({ verdict: v, attempt, text, setAttempt, onRead }: { verdict: Verd
         <span className="text-dim">{KIND[v.status]}</span>
         <span className="text-[17px]">{v.hint}</span>
         {v.quote && <span className="text-dim">You wrote: "{v.quote}"</span>}
-        <div className="flex flex-wrap gap-x-6">
-          <Button look="link" onClick={() => onRead(v.page)}>Read page {v.page} again</Button>
+        <div>
           {state === "closed" && <Button look="link" onClick={() => change("claim", () => setState("picking"))}>I did explain this</Button>}
         </div>
         {state === "picking" && (

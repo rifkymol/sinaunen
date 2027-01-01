@@ -33,9 +33,12 @@ function draw(images: HTMLImageElement[], width: number, height: number): string
   return canvas.toDataURL("image/jpeg", 0.88);
 }
 
+/** The pictures on a page of ours, from top to bottom. */
+export const sheetSources = (html: string) => [...new DOMParser().parseFromString(html, "text/html").images].map((i) => i.src);
+
 /** The pictures on a page as one JPEG in base64, or nothing when it has none. */
 export async function sheetPicture(html: string): Promise<string> {
-  const sources = [...new DOMParser().parseFromString(html, "text/html").images].map((i) => i.src);
+  const sources = sheetSources(html);
   if (!sources.length) return "";
   return draw(await Promise.all(sources.map(load)), LARGEST, LARGEST * 2).split(",")[1]!;
 }

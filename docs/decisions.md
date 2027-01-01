@@ -10,6 +10,8 @@ The choices that shape Sinaunen, and why. When one changes, we update it here.
 
 **Explaining is the only way forward.** There is no skip button. Explaining shows gaps that rereading hides. Hints ask a question and never give the answer.
 
+**The book closes while you explain.** With the page in view, it is easy to copy without noticing. From memory, you find out what you really know. After a check, the chapter opens again, with feedback on what to read first.
+
 **AI judges ideas, code decides.** Asking an AI "did they understand it?" gives a different answer each time. Asking about one key idea at a time, with a quote as proof, is steadier. The pass rule lives in code, where everyone can read and test it.
 
 **When in doubt, help the learner.** A wrong "not yet" hurts motivation more than a wrong "passed". So failed ideas get a second look, and you can point at the sentence that explains an idea.
@@ -28,11 +30,15 @@ The choices that shape Sinaunen, and why. When one changes, we update it here.
 
 **Word and Markdown files get our own pages.** Copying Word's exact layout is hard and often looks wrong. So we keep what matters for reading: headings, lists, tables, and pictures. Equations and charts from Word are lost, so the app says so and suggests a PDF.
 
-**The original page first, Simplify when you need it.** An AI explanation can leave something out or get it wrong. So the book stays the source, and the simple version is a helper for a hard page.
+**The original next to the simple version.** An AI explanation can leave something out or get it wrong. So the book stays the source, and the simple version is a helper for a hard chapter. Its pictures are cut from the book itself, because a redrawn picture can be wrong.
 
 **The exam asks new questions.** Everyone who reaches it has already explained every idea. So the exam puts those ideas into new situations instead of asking for the same explanation again.
 
 **A failed exam sends you back to the weak chapters only.** You see which questions you missed, but not the answers, because the next exam should still show what you know.
+
+**Icons for tools, words for steps.** The menu and the reading tools are icons, and their names appear when you point at them. Buttons that move you forward or back keep their words, so nobody has to guess.
+
+**No system title bar.** The window has its own small buttons on Windows and Linux, so the app looks like one piece. A Mac keeps its own buttons.
 
 **Quiet screens, one big moment.** The app is dark and plain, so the chapter is the main thing you see. The celebration after a passed chapter is the exception. People who turn on reduced motion get still screens.
 

@@ -22,7 +22,7 @@ export function changeScreen(update: () => void, keepTitle = true) {
   const before = all("hero")[0];
   const old = before && { box: before.getBoundingClientRect(), size: parseFloat(getComputedStyle(before).fontSize) };
   flushSync(update);
-  window.scrollTo(0, 0);
+  all("scroll").forEach((e) => e.scrollTo(0, 0));
   if (still()) return;
   const hero = keepTitle && old ? all("hero")[0] : undefined;
   if (hero && old) {

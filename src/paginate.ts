@@ -27,3 +27,6 @@ export function paginate(blocks: Block[]): Sheet[] {
   if (page.length) pages.push(page);
   return pages.map((p) => ({ html: p.map((b) => b.html).join("\n"), text: p.map((b) => b.text).join("\n") }));
 }
+
+/** The page on screen first, then the ones after it, then the ones before. */
+export const order = (pages: number[], at: number) => [...pages.filter((p) => p >= at), ...pages.filter((p) => p < at).reverse()];

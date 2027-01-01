@@ -4,7 +4,7 @@ use crate::{
     ai::Ai,
     exam::{need, size, NewQuestion, Reply, Topic},
     plan,
-    rules::Status,
+    rules::{needs_work, Status},
 };
 use chrono::{Days, NaiveDate};
 use rusqlite::{params, Connection, OptionalExtension, Result, Row};
@@ -43,6 +43,7 @@ create table if not exists sheet (
 create table if not exists simple (
   course_id integer not null references course on delete cascade, page integer not null, by_ai text not null, content text not null,
   primary key (course_id, page));
+create table if not exists closed_book (chapter_id integer primary key references chapter on delete cascade);
 create table if not exists setting (key text primary key, value text not null);
 ";
 
@@ -62,6 +63,8 @@ pub struct Chapter {
     pub note: String,
     pub draft: String,
     pub tried_today: bool,
+    /// The learner is explaining, so the chapter stays out of sight until the next check.
+    pub closed: bool,
 }
 
 /// A planned day that didn't end with a pass: "tried", "missed", or "paused" when the AI was the problem.
@@ -170,6 +173,25 @@ pub struct Attempt {
     pub term: String,
     pub answer: String,
     pub follow_up: String,
+}
+
+/// An idea that took more than one try before its chapter was passed.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Look {
+    pub chapter_id: i64,
+    pub page: u32,
+    pub idea: String,
+    pub tries: u32,
+}
+
+/// What the Progress screen shows next to the courses themselves.
+#[derive(Debug, Serialize)]
+pub struct Progress {
+    /// Days with at least one check or exam in the last year.
+    pub days: u32,
+    pub looks: Vec<Look>,
+    /// Passed exams: (course, right answers, questions).
+    pub scores: Vec<(i64, usize, usize)>,
 }
 
 pub struct NewChapter {
@@ -400,7 +422,8 @@ impl Store {
                 .0
                 .prepare(
                     "select id, n, title, hook, first_page, last_page, minutes, due_on, passed_on, seen, note, draft,
-                     exists (select 1 from attempt a where a.chapter_id = chapter.id and a.day = ?2) from chapter where course_id = ?1 order by n",
+                     exists (select 1 from attempt a where a.chapter_id = chapter.id and a.day = ?2),
+                     exists (select 1 from closed_book b where b.chapter_id = chapter.id) from chapter where course_id = ?1 order by n",
                 )?
                 .query_map(params![c.id, today], |r| {
                     Ok(Chapter {
@@ -417,6 +440,7 @@ impl Store {
                         note: r.get(10)?,
                         draft: r.get(11)?,
                         tried_today: r.get(12)?,
+                        closed: r.get(13)?,
                     })
                 })?
                 .collect::<Result<_>>()?;
@@ -544,8 +568,74 @@ impl Store {
             "delete from slip where day = ?2 and kind = 'paused' and course_id = (select course_id from chapter where id = ?1)",
             params![chapter, day],
         )?;
+        // Every check opens the chapter again.
+        self.close_book(chapter, false)?;
         self.pass_if(chapter, outcome, day)?;
         Ok(id)
+    }
+
+    pub fn close_book(&self, chapter: i64, closed: bool) -> Result<()> {
+        self.0.execute(
+            if closed {
+                "insert or ignore into closed_book values (?1)"
+            } else {
+                "delete from closed_book where chapter_id = ?1"
+            },
+            [chapter],
+        )?;
+        Ok(())
+    }
+
+    pub fn progress(&self, today: NaiveDate) -> Result<Progress> {
+        let days = self.0.query_row(
+            "select count(*) from (select day from attempt union select day from exam where status <> 'open') where day > ?1 and day <= ?2",
+            params![today - Days::new(365), today],
+            |r| r.get(0),
+        )?;
+        let tries: Vec<(i64, String)> = self
+            .0
+            .prepare("select a.chapter_id, a.results from attempt a join chapter c on c.id = a.chapter_id where c.passed_on is not null order by a.id desc")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_>>()?;
+        let mut looks: Vec<(i64, Look)> = vec![];
+        for (chapter_id, results) in tries {
+            for v in serde_json::from_str::<Vec<Verdict>>(&results).unwrap_or_default() {
+                if !needs_work(v.required, v.status) {
+                    continue;
+                }
+                match looks.iter_mut().find(|l| l.0 == v.id) {
+                    Some(l) => l.1.tries += 1,
+                    None => looks.push((
+                        v.id,
+                        Look {
+                            chapter_id,
+                            page: v.page,
+                            idea: v.idea,
+                            tries: 2,
+                        },
+                    )),
+                }
+            }
+        }
+        // The hardest ideas first, and the newest of those before the older ones.
+        looks.sort_by_key(|l| std::cmp::Reverse(l.1.tries));
+        looks.truncate(8);
+        let finished: Vec<i64> = self
+            .0
+            .prepare("select id from course where status = 'finished'")?
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_>>()?;
+        let mut scores = vec![];
+        for course in finished {
+            if let Some(e) = self.exam(course)?.filter(|e| e.status == "passed") {
+                scores.push((course, e.questions.iter().filter(|q| q.correct == Some(true)).count(), e.questions.len()));
+            }
+        }
+        Ok(Progress {
+            days,
+            looks: looks.into_iter().map(|l| l.1).collect(),
+            scores,
+        })
     }
 
     pub fn update_attempt(&self, a: &Attempt, today: NaiveDate) -> Result<()> {
@@ -845,6 +935,43 @@ mod tests {
         assert_eq!(due(&s), [day(6), day(7), day(8), day(9)]);
         s.roll(day(6)).unwrap();
         assert_eq!(slips(&s).len(), 2);
+    }
+
+    #[test]
+    fn the_book_stays_closed_until_the_next_check() {
+        let (s, _, ids) = course();
+        let closed = || s.courses(day(4)).unwrap()[0].chapters[0].closed;
+        s.close_book(ids[0], true).unwrap();
+        s.close_book(ids[0], true).unwrap();
+        assert!(closed());
+        s.add_attempt(ids[0], day(4), "text", "ai", "again", &[], "").unwrap();
+        assert!(!closed());
+    }
+
+    #[test]
+    fn progress_lists_the_ideas_that_took_more_than_one_try() {
+        let (s, _, ids) = course();
+        let verdict = |id, status| Verdict {
+            id,
+            idea: format!("Idea {id}"),
+            required: true,
+            page: 1,
+            status,
+            quote: String::new(),
+            hint: String::new(),
+        };
+        let weak = [verdict(1, Status::Missing), verdict(2, Status::Covered), verdict(3, Status::Partial)];
+        s.add_attempt(ids[0], day(4), "text", "ai", "again", &weak, "").unwrap();
+        s.add_attempt(ids[0], day(5), "text", "ai", "again", &weak[..2], "").unwrap();
+        assert!(s.progress(day(5)).unwrap().looks.is_empty(), "a chapter that is still open gives nothing away");
+        s.add_attempt(ids[0], day(5), "text", "ai", "passed", &[verdict(1, Status::Covered)], "")
+            .unwrap();
+        let p = s.progress(day(5)).unwrap();
+        assert_eq!(
+            p.looks.iter().map(|l| (l.idea.as_str(), l.tries)).collect::<Vec<_>>(),
+            [("Idea 1", 3), ("Idea 3", 2)]
+        );
+        assert_eq!((p.days, p.scores.len()), (2, 0));
     }
 
     #[test]

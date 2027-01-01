@@ -234,7 +234,9 @@ function Passed({ course, exam }: { course: Course; exam: Paper }) {
     ...[...course.chapters.map((c) => c.due_on), course.exam.on].flatMap((day) => (day ? [{ day, kind: "passed" as const }] : [])),
   ].sort((a, b) => a.day.localeCompare(b.day));
   return (
-    <Page width="max-w-[916px]" className="items-start pt-28">
+    <>
+    <Header />
+    <Page width="max-w-[916px]" className="items-start pt-20">
       <div aria-hidden="true" className="relative grid grid-cols-[repeat(7,20px)] gap-[5px]">
         <Confetti />
         {days.map((d, i) => <span key={i} data-mark="" title={longDay(d.day)} className={`h-5 rounded ${DAY[d.kind]}`} />)}
@@ -247,5 +249,6 @@ function Passed({ course, exam }: { course: Course; exam: Paper }) {
         <Button look="link" onClick={() => void go({ at: "course", course: course.id })}>Look back at my chapters</Button>
       </div>
     </Page>
+    </>
   );
 }

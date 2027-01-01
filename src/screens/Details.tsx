@@ -10,7 +10,7 @@ const TABS = [["material", "Material"], ["history", "History"], ["notes", "Notes
 const OUTCOME = { passed: "Passed", again: "Needed work", follow_up: "One question left" };
 
 /** Everything about a passed chapter: the pages, every explanation, and the notes. */
-export default function Details({ id }: { id: number }) {
+export default function Details({ id, page, back }: { id: number; page?: number; back?: "progress" }) {
   const { data, go } = useApp();
   const { course, chapter } = findChapter(data, id)!;
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("material");
@@ -20,7 +20,7 @@ export default function Details({ id }: { id: number }) {
 
   return (
     <>
-      <Header><Button look="plain" onClick={() => void go(course.status === "active" ? { at: "home" } : { at: "course", course: course.id })}>Back</Button></Header>
+      <Header><Button look="plain" onClick={() => void go(back ? { at: back } : course.status === "active" ? { at: "home" } : { at: "course", course: course.id })}>Back</Button></Header>
       <Page width="max-w-[756px]" className="gap-7 pt-10">
         <div className="flex flex-col items-start gap-3">
           <p data-in="" className="text-dim">Chapter {chapter.n}{chapter.passed_on ? `, passed on ${longDay(chapter.passed_on)}` : ""}</p>
@@ -30,7 +30,7 @@ export default function Details({ id }: { id: number }) {
           {TABS.map(([key, name]) => <Button key={key} look="plain" aria-pressed={tab === key} onClick={() => change("side", () => setTab(key))}>{name}</Button>)}
         </div>
         <div data-side="" className="flex flex-1 flex-col gap-4">
-          {tab === "material" && <Pages course={course.id} chapter={chapter} />}
+          {tab === "material" && <Pages course={course.id} chapter={chapter} start={page} />}
           {tab === "history" && history.map((a) => (
             <article key={a.id} className="flex flex-col gap-2 border-b border-line pb-6">
               <p className="flex flex-wrap items-center gap-x-2.5 font-medium"><Square status={a.outcome === "passed" ? "covered" : "partial"} />

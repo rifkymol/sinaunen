@@ -3,14 +3,14 @@ import { longDay } from "../calendar";
 import { Button, Header, Page } from "../ui";
 
 /** The passed chapters of a course that is no longer running. */
-export default function CourseChapters({ id }: { id: number }) {
+export default function CourseChapters({ id, back }: { id: number; back?: "progress" }) {
   const { data, go } = useApp();
   const course = data.courses.find((c) => c.id === id);
   if (!course) return null;
   const passed = course.chapters.filter((c) => c.passed_on);
   return (
     <>
-      <Header><Button look="plain" onClick={() => void go({ at: "home" })}>Back</Button></Header>
+      <Header><Button look="plain" onClick={() => void go({ at: back ?? "home" })}>Back</Button></Header>
       <Page width="max-w-[756px]" className="gap-8 pt-10">
         <h1 data-in="" className="text-[44px] leading-tight font-semibold tracking-[-0.03em]">{course.name}</h1>
         {passed.length ? (

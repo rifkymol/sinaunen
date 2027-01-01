@@ -25,8 +25,8 @@ use std::{
     thread,
     time::Duration,
 };
-use store::{Attempt, Course, Exam, Store};
-use tauri::{ipc::Response, Manager, State};
+use store::{Attempt, Course, Exam, Progress, Store};
+use tauri::{ipc::Response, Manager, State, WebviewWindowBuilder};
 
 struct App {
     store: Mutex<Store>,
@@ -35,6 +35,8 @@ struct App {
     writing: Mutex<()>,
     /// Stops the plan or check that is running now.
     stop: Mutex<Arc<AtomicBool>>,
+    /// Stops the pages that are being simplified. They run next to everything else.
+    stop_simple: Mutex<Arc<AtomicBool>>,
 }
 
 type Answer<T> = Result<T, Fail>;
@@ -303,27 +305,52 @@ fn simple_page(app: State<App>, course: i64, page: u32) -> Answer<Option<SimpleP
 }
 
 /// Writes the simple version of a page, or a new one. `image` is a JPEG in base64, or empty when there is nothing to see.
+/// `figures` are the places of the pictures on the page.
 #[tauri::command(async)]
-fn simplify_page(app: State<App>, course: i64, page: u32, image: String) -> Answer<SimplePage> {
+fn simplify_page(app: State<App>, course: i64, page: u32, image: String, figures: Vec<[f64; 4]>) -> Answer<SimplePage> {
     let (chapter, title) = app.store().reached(course, page)?.ok_or_else(|| no("This page opens with its chapter."))?;
     let pages = app.store().chapter_pages(chapter)?;
     let text = |n: u32| pages.iter().find(|p| p.0 == n).map_or("", |p| p.1.as_str());
     let image = BASE64_STANDARD.decode(image).map_err(|_| no("This page couldn't be read."))?;
     let old = app.store().simple(course, page)?.and_then(|s| serde_json::from_str(&s.1).ok());
     let ai = app.ai()?;
+    let stop = app.stop_simple.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let content = simplify::simplify(
         &ai,
-        &title,
-        text(page.saturating_sub(1)),
-        text(page),
-        Some(image.as_slice()).filter(|i| !i.is_empty()),
+        &simplify::Page {
+            chapter: &title,
+            before: text(page.saturating_sub(1)),
+            text: text(page),
+            image: Some(image.as_slice()).filter(|i| !i.is_empty()),
+            figures: &figures,
+        },
         old.as_ref(),
+        &stop,
     )?;
     app.store().set_simple(course, page, ai.title(), &serde_json::to_string(&content)?)?;
     Ok(SimplePage {
         by_ai: ai.title().into(),
         content,
     })
+}
+
+#[tauri::command]
+fn stop_simplify(app: State<App>) {
+    let mut now = app.stop_simple.lock().unwrap_or_else(|e| e.into_inner());
+    now.store(true, Ordering::Relaxed);
+    // Pages asked for after this start with a fresh one.
+    *now = Arc::default();
+}
+
+/// While the book is closed, the learner explains from memory.
+#[tauri::command(async)]
+fn close_book(app: State<App>, chapter: i64, closed: bool) -> Answer<()> {
+    Ok(app.store().close_book(chapter, closed)?)
+}
+
+#[tauri::command(async)]
+fn progress(app: State<App>) -> Answer<Progress> {
+    Ok(app.store().progress(today())?)
 }
 
 #[tauri::command(async)]
@@ -509,7 +536,16 @@ pub fn run() {
                 files,
                 writing: Mutex::new(()),
                 stop: Mutex::default(),
+                stop_simple: Mutex::default(),
             });
+            // No bar from the system: the app draws its own buttons, so the window looks like one piece.
+            // On a Mac the system keeps its three buttons and the app fills the space behind them.
+            let window = WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?;
+            #[cfg(target_os = "macos")]
+            let window = window.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+            #[cfg(not(target_os = "macos"))]
+            let window = window.decorations(false);
+            window.build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -529,6 +565,9 @@ pub fn run() {
             prepare,
             simple_page,
             simplify_page,
+            stop_simplify,
+            close_book,
+            progress,
             save_note,
             save_draft,
             check,
