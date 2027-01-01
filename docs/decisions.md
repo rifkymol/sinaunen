@@ -1,0 +1,29 @@
+# Decisions
+
+The choices that shape Sinaunen, and why. When one changes, we update it here.
+
+**Desktop app, not a website.** The app runs the AI program on your own computer, and a website can't do that. It also means no server to pay for and no account to make.
+
+**Tauri, Rust, and React.** Tauri apps are small because they use the web view that the system already has. React and TypeScript are familiar to many people, which makes it easier to contribute.
+
+**Bring your own AI.** The app is free, so it can't pay for everyone's AI. Many people already have a Claude or ChatGPT plan. Before we share installers, we want to confirm with the AI providers that this use is fine.
+
+**Explaining is the only way forward.** There is no skip button. Explaining shows gaps that rereading hides. Hints ask a question and never give the answer.
+
+**AI judges ideas, code decides.** Asking an AI "did they understand it?" gives a different answer each time. Asking about one key idea at a time, with a quote as proof, is steadier. The pass rule lives in code, where everyone can read and test it.
+
+**When in doubt, help the learner.** A wrong "not yet" hurts motivation more than a wrong "passed". So failed ideas get a second look, and you can point at the sentence that explains an idea.
+
+**Copying gets a question, not a no.** Text taken from the chapter can still mean that you understood it. One short question is enough to show it. An answer is required, but it is not graded.
+
+**Show the real page.** Diagrams, formulas, and images are part of the lesson. A rewritten version could lose them or add mistakes, so the original always comes first.
+
+**One course at a time.** Starting is easy and finishing is hard. You can end a course and resume it later.
+
+**Only today's chapter is open.** You can go back to earlier chapters at any time, but not ahead of the one you're explaining.
+
+**Chapters passed early turn their own day green.** If you pass three chapters today, the next two days are already done.
+
+**Quiet screens, one big moment.** The app is dark and plain, so the chapter is the main thing you see. The celebration after a passed chapter is the exception. People who turn on reduced motion get still screens.
+
+**MIT license.** Anyone can use, change, and share the app.

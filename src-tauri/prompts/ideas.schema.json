@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ideas", "follow_up"],
+  "properties": {
+    "ideas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["idea", "required", "source_quote"],
+        "properties": {
+          "idea": { "type": "string" },
+          "required": { "type": "boolean" },
+          "source_quote": { "type": "string" }
+        }
+      }
+    },
+    "follow_up": { "type": "string" }
+  }
+}

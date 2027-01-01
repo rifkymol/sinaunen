@@ -1,0 +1,68 @@
+import { useEffect, useMemo, useState } from "react";
+import { api, toFail, type Overview } from "./api";
+import { AppContext, type AppState, type Screen } from "./app-context";
+import { changeScreen } from "./motion";
+import Connect from "./screens/Connect";
+import CourseChapters from "./screens/CourseChapters";
+import Details from "./screens/Details";
+import Footer from "./screens/Footer";
+import Home from "./screens/Home";
+import NewCourse from "./screens/NewCourse";
+import ReviewPlan from "./screens/ReviewPlan";
+import Settings from "./screens/Settings";
+import Study from "./screens/Study";
+
+export default function App() {
+  const [data, setData] = useState<Overview>();
+  const [screen, setScreen] = useState<Screen>({ at: "home" });
+  const [problem, setProblem] = useState("");
+
+  useEffect(() => {
+    api.overview().then((d) => {
+      if (!d.ai) setScreen({ at: "connect" });
+      setData(d);
+    }, (e) => setProblem(toFail(e).message));
+  }, []);
+
+  // A new day can start while the app is open. The plan catches up when the learner comes back to it.
+  const today = data?.today;
+  useEffect(() => {
+    if (!today || screen.at !== "home") return;
+    const look = () => void api.overview().then((d) => d.today !== today && setData(d));
+    window.addEventListener("focus", look);
+    return () => window.removeEventListener("focus", look);
+  }, [today, screen.at]);
+
+  const app = useMemo<AppState | null>(() => data && {
+    data,
+    refresh: async () => {
+      const next = await api.overview();
+      setData(next);
+      return next;
+    },
+    go: async (to, keepTitle) => {
+      const next = await api.overview();
+      changeScreen(() => {
+        setData(next);
+        setScreen(to);
+      }, keepTitle);
+    },
+  } || null, [data]);
+
+  if (!app) return problem ? <p className="p-7">Sinaunen couldn't open its data. {problem}</p> : null;
+  return (
+    <AppContext.Provider value={app}>
+      <div className="flex min-h-screen flex-col overflow-x-clip">
+        {screen.at === "home" && <Home />}
+        {screen.at === "connect" && <Connect />}
+        {screen.at === "new" && <NewCourse />}
+        {screen.at === "review" && <ReviewPlan course={screen.course} />}
+        {screen.at === "study" && <Study key={screen.chapter} id={screen.chapter} />}
+        {screen.at === "details" && <Details key={screen.chapter} id={screen.chapter} />}
+        {screen.at === "course" && <CourseChapters id={screen.course} />}
+        {screen.at === "settings" && <Settings />}
+        {screen.at !== "connect" && app.data.ai && <Footer ai={app.data.ai} />}
+      </div>
+    </AppContext.Provider>
+  );
+}

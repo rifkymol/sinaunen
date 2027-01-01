@@ -1,0 +1,75 @@
+# Sinaunen
+
+[![CI](https://github.com/rifkymol/sinaunen/actions/workflows/ci.yml/badge.svg)](https://github.com/rifkymol/sinaunen/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A desktop app that helps you finish the book you keep meaning to study. Add a PDF, read one chapter a day, and explain each chapter back in your own words. The next chapter opens when your explanation covers the key ideas.
+
+*Sinaunen* is Javanese for "learn it!"
+
+![The plan: small squares for each day, a list of chapters, and today's chapter](docs/screenshots/plan.png)
+
+## How it works
+
+1. **Add a PDF.** AI splits it into chapters that fit the time you have each day.
+2. **Read today's chapter.** You see the real pages, images included. Later chapters stay locked, so there is only one thing to do.
+3. **Explain it back.** Write it as if you were teaching a friend, in any language. This is the Feynman technique, a kind of [learning by teaching](https://en.wikipedia.org/wiki/Learning_by_teaching).
+4. **See what's missing.** AI compares your text with the chapter's key ideas. It asks questions about the gaps instead of giving you the answer.
+5. **Pass, and the day turns green.** If you miss a day, the plan moves back a day.
+
+| Read | Result |
+| --- | --- |
+| ![A page of the PDF with notes next to it](docs/screenshots/read.png) | ![Hints for the ideas that were not explained yet](docs/screenshots/result.png) |
+
+![The full-screen moment after a chapter is passed](docs/screenshots/passed.png)
+
+## Status
+
+Early, but it works from the first page to the last chapter. It is developed and tested on Windows. On macOS and Linux, only the code is checked automatically, and nobody has tried the app itself there yet.
+
+There is no installer yet. For now you run it from the source code.
+
+Not done yet:
+
+- [ ] Final exam about the whole course
+- [ ] Simplify: an easier explanation next to the original page
+- [ ] Show how much of your AI plan is left
+- [ ] Word and Markdown files, and scanned PDFs
+- [ ] Find good learning material with AI
+- [ ] Explain by voice
+
+## Run it
+
+You need:
+
+- [Node.js](https://nodejs.org) 22.13 or newer
+- [Rust](https://rustup.rs) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system
+- [Claude Code](https://code.claude.com) or [Codex](https://developers.openai.com/codex), installed and signed in
+
+```sh
+git clone https://github.com/rifkymol/sinaunen.git
+cd sinaunen
+npm install
+npm run tauri dev
+```
+
+The first start takes a few minutes, because Rust builds everything once.
+
+## Your data and your AI
+
+- Courses, explanations, and notes stay in one folder on your computer. There is no account and no server.
+- Sinaunen runs the Claude Code or Codex that is already on your computer, so it uses your own plan and its limits. It never reads your password or sign-in.
+- The text of your PDF and your explanations are sent to the AI you choose. Don't add material that you aren't allowed to share with it.
+- AI can be wrong. If it missed something you did explain, press **I did explain this**, point at the sentence, and it looks again.
+
+Sinaunen is an independent project. It is not made or endorsed by Anthropic or OpenAI.
+
+## Learn more
+
+- [How it works inside](docs/how-it-works.md)
+- [Why it is built this way](docs/decisions.md)
+- [How to contribute](CONTRIBUTING.md)
+
+## License
+
+[MIT](LICENSE)

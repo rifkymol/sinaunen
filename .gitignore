@@ -1,0 +1,10 @@
+node_modules/
+dist/
+public/pdfjs/
+src-tauri/target/
+src-tauri/gen/
+*.local
+.env
+.env.*
+.DS_Store
+Thumbs.db

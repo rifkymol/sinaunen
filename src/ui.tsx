@@ -1,0 +1,45 @@
+// Small pieces shared by every screen.
+import type { ComponentProps, ReactNode } from "react";
+import type { Status } from "./api";
+
+type ButtonProps = ComponentProps<"button"> & { look?: "primary" | "outline" | "plain" | "link"; big?: boolean };
+
+const LOOKS = {
+  primary: "rounded-md bg-ink px-5 font-medium text-paper disabled:bg-pick disabled:text-dim",
+  outline: "rounded-md border border-edge px-5 font-medium",
+  plain: "text-dim hover:text-ink aria-pressed:text-ink disabled:text-edge",
+  link: "text-dim underline decoration-edge underline-offset-4 hover:text-ink",
+};
+
+export function Button({ look = "primary", big, className = "", ...rest }: ButtonProps) {
+  return <button type="button" {...rest} className={`${big ? "min-h-13 px-7! text-[17px]" : "min-h-11"} transition-colors duration-150 ${LOOKS[look]} ${className}`} />;
+}
+
+const FILL: Record<Status, string> = { covered: "bg-passed", partial: "bg-again", wrong: "bg-missed", missing: "shadow-[inset_0_0_0_1px_var(--color-edge)]" };
+
+export const Square = ({ status, className = "" }: { status: Status; className?: string }) => (
+  <span aria-hidden="true" className={`size-[11px] flex-none rounded-[2px] ${FILL[status]} ${className}`} />
+);
+
+export const BigSquare = ({ status }: { status: Status | "waiting" }) => (
+  <span data-mark="" className={`size-5 rounded ${status === "waiting" ? "bg-edge" : FILL[status]}`} />
+);
+
+export const Header = ({ children, right }: { children: ReactNode; right?: ReactNode }) => (
+  <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-7 py-2.5">
+    {children}
+    {right}
+  </header>
+);
+
+export const Page = ({ width, className = "", children }: { width: string; className?: string; children: ReactNode }) => (
+  <main className={`mx-auto box-border flex w-full flex-1 flex-col px-7 pb-14 ${width} ${className}`}>{children}</main>
+);
+
+export const Title = ({ children, hero }: { children: ReactNode; hero?: boolean }) => (
+  <h1 {...(hero ? { "data-hero": "" } : {})} className="text-[28px] leading-tight font-semibold tracking-[-0.015em]">{children}</h1>
+);
+
+export const Problem = ({ children }: { children: ReactNode }) => (children ? <p role="alert">{children}</p> : null);
+
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

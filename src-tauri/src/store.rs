@@ -1,0 +1,557 @@
+//! Everything the app remembers, in one SQLite file on the learner's computer.
+
+use crate::{ai::Ai, plan, rules::Status};
+use chrono::{Days, NaiveDate};
+use rusqlite::{params, Connection, OptionalExtension, Result, Row};
+use serde::{Deserialize, Serialize};
+
+const SCHEMA: &str = "
+create table if not exists course (
+  id integer primary key, name text not null, pages integer not null default 0, minutes integer not null default 45,
+  weekdays text not null default '1234567', status text not null, started_on text, finished_on text);
+create table if not exists page (
+  course_id integer not null references course on delete cascade, n integer not null, text text not null, primary key (course_id, n));
+create table if not exists chapter (
+  id integer primary key, course_id integer not null references course on delete cascade, n integer not null,
+  title text not null, hook text not null, first_page integer not null, last_page integer not null, minutes integer not null,
+  due_on text, passed_on text, seen integer not null default 0,
+  note text not null default '', draft text not null default '', follow_up text not null default '');
+create table if not exists idea (
+  id integer primary key, chapter_id integer not null references chapter on delete cascade,
+  idea text not null, required integer not null, page integer not null);
+create table if not exists attempt (
+  id integer primary key, chapter_id integer not null references chapter on delete cascade, day text not null,
+  text text not null, by_ai text not null, outcome text not null, results text not null, term text not null, answer text not null default '');
+create table if not exists slip (
+  course_id integer not null references course on delete cascade, day text not null, kind text not null, primary key (course_id, day));
+create table if not exists setting (key text primary key, value text not null);
+";
+
+#[derive(Debug, Serialize)]
+pub struct Chapter {
+    pub id: i64,
+    pub n: u32,
+    pub title: String,
+    pub hook: String,
+    pub first_page: u32,
+    pub last_page: u32,
+    pub minutes: u32,
+    pub due_on: Option<NaiveDate>,
+    pub passed_on: Option<NaiveDate>,
+    /// Whether the plan already showed this chapter turning green.
+    pub seen: bool,
+    pub note: String,
+    pub draft: String,
+    pub tried_today: bool,
+}
+
+/// A planned day that didn't end with a pass: "tried", "missed", or "paused" when the AI was the problem.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Slip {
+    pub day: NaiveDate,
+    pub kind: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Course {
+    pub id: i64,
+    pub name: String,
+    pub pages: u32,
+    pub minutes: u32,
+    pub weekdays: Vec<u8>,
+    /// draft, active, ended, or finished
+    pub status: String,
+    pub started_on: Option<NaiveDate>,
+    pub finished_on: Option<NaiveDate>,
+    pub chapters: Vec<Chapter>,
+    pub slips: Vec<Slip>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Idea {
+    pub id: i64,
+    pub idea: String,
+    pub required: bool,
+    pub page: u32,
+}
+
+/// One key idea in a checked explanation.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Verdict {
+    pub id: i64,
+    pub idea: String,
+    pub required: bool,
+    pub page: u32,
+    pub status: Status,
+    pub quote: String,
+    pub hint: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Attempt {
+    pub id: i64,
+    pub chapter_id: i64,
+    pub day: NaiveDate,
+    pub text: String,
+    pub by_ai: String,
+    /// passed, again, or follow_up when the text was clearly copied
+    pub outcome: String,
+    pub results: Vec<Verdict>,
+    pub term: String,
+    pub answer: String,
+    pub follow_up: String,
+}
+
+pub struct NewChapter {
+    pub title: String,
+    pub hook: String,
+    pub first_page: u32,
+    pub last_page: u32,
+    pub minutes: u32,
+}
+
+pub struct Store(pub Connection);
+
+fn digits(s: &str) -> Vec<u8> {
+    s.bytes().filter(u8::is_ascii_digit).map(|b| b - b'0').collect()
+}
+
+fn attempt(r: &Row) -> Result<Attempt> {
+    let results: String = r.get(6)?;
+    Ok(Attempt {
+        id: r.get(0)?,
+        chapter_id: r.get(1)?,
+        day: r.get(2)?,
+        text: r.get(3)?,
+        by_ai: r.get(4)?,
+        outcome: r.get(5)?,
+        results: serde_json::from_str(&results).unwrap_or_default(),
+        term: r.get(7)?,
+        answer: r.get(8)?,
+        follow_up: r.get(9)?,
+    })
+}
+
+const ATTEMPT: &str = "select a.id, a.chapter_id, a.day, a.text, a.by_ai, a.outcome, a.results, a.term, a.answer, c.follow_up
+  from attempt a join chapter c on c.id = a.chapter_id";
+
+impl Store {
+    pub fn open(db: Connection) -> Result<Self> {
+        db.pragma_update(None, "foreign_keys", true)?;
+        db.execute_batch(SCHEMA)?;
+        Ok(Self(db))
+    }
+
+    pub fn ai(&self) -> Option<Ai> {
+        let value: String = self
+            .0
+            .query_row("select value from setting where key = 'ai'", [], |r| r.get(0))
+            .optional()
+            .ok()??;
+        serde_json::from_str(&value).ok()
+    }
+
+    pub fn set_ai(&self, ai: &Ai) -> Result<()> {
+        let value = serde_json::to_string(ai).unwrap_or_default();
+        self.0.execute("insert or replace into setting values ('ai', ?1)", [value])?;
+        Ok(())
+    }
+
+    pub fn new_draft(&self, name: &str) -> Result<i64> {
+        self.0.execute("insert into course (name, status) values (?1, 'draft')", [name])?;
+        Ok(self.0.last_insert_rowid())
+    }
+
+    pub fn drafts(&self) -> Result<Vec<i64>> {
+        self.0
+            .prepare("select id from course where status = 'draft'")?
+            .query_map([], |r| r.get(0))?
+            .collect()
+    }
+
+    pub fn delete_course(&self, id: i64) -> Result<()> {
+        self.0.execute("delete from course where id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn status(&self, id: i64) -> Result<String> {
+        self.0.query_row("select status from course where id = ?1", [id], |r| r.get(0))
+    }
+
+    /// Fills a draft. Planning again replaces the earlier pages and chapters.
+    pub fn fill_draft(&mut self, id: i64, name: &str, minutes: u32, weekdays: &[u8], pages: &[String], chapters: &[NewChapter]) -> Result<()> {
+        let days: String = weekdays.iter().map(|d| d.to_string()).collect();
+        let tx = self.0.transaction()?;
+        tx.execute("delete from page where course_id = ?1", [id])?;
+        tx.execute("delete from chapter where course_id = ?1", [id])?;
+        tx.execute(
+            "update course set name = ?2, minutes = ?3, weekdays = ?4, pages = ?5 where id = ?1",
+            params![id, name, minutes, days, pages.len()],
+        )?;
+        for (i, text) in pages.iter().enumerate() {
+            tx.execute("insert into page values (?1, ?2, ?3)", params![id, i + 1, text])?;
+        }
+        for (i, c) in chapters.iter().enumerate() {
+            tx.execute(
+                "insert into chapter (course_id, n, title, hook, first_page, last_page, minutes) values (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![id, i + 1, c.title, c.hook, c.first_page, c.last_page, c.minutes],
+            )?;
+        }
+        tx.commit()
+    }
+
+    /// Gives every chapter that isn't passed yet a day, starting on or after `from`.
+    pub fn reschedule(&self, course: i64, from: NaiveDate) -> Result<()> {
+        let days: String = self.0.query_row("select weekdays from course where id = ?1", [course], |r| r.get(0))?;
+        // Days that already belong to a chapter passed early stay with that chapter.
+        let last: Option<NaiveDate> = self.0.query_row(
+            "select max(due_on) from chapter where course_id = ?1 and passed_on is not null",
+            [course],
+            |r| r.get(0),
+        )?;
+        let from = last.map_or(from, |d| from.max(d + Days::new(1)));
+        let open: Vec<i64> = self
+            .0
+            .prepare("select id from chapter where course_id = ?1 and passed_on is null order by n")?
+            .query_map([course], |r| r.get(0))?
+            .collect::<Result<_>>()?;
+        for (id, day) in open.iter().zip(plan::schedule(from, open.len(), &digits(&days))) {
+            self.0.execute("update chapter set due_on = ?2 where id = ?1", params![id, day])?;
+        }
+        Ok(())
+    }
+
+    pub fn has_active(&self) -> Result<bool> {
+        self.0
+            .query_row("select exists (select 1 from course where status = 'active')", [], |r| r.get(0))
+    }
+
+    /// Starts a draft or continues a course that was ended.
+    pub fn activate(&self, id: i64, today: NaiveDate) -> Result<()> {
+        self.0.execute(
+            "update course set status = 'active', started_on = coalesce(started_on, ?2), finished_on = null where id = ?1",
+            params![id, today],
+        )?;
+        self.reschedule(id, today)
+    }
+
+    pub fn close(&self, id: i64, status: &str, today: NaiveDate) -> Result<()> {
+        self.0.execute(
+            "update course set status = ?2, finished_on = ?3 where id = ?1 and status = 'active'",
+            params![id, status, today],
+        )?;
+        Ok(())
+    }
+
+    /// Planned days that went by without a pass keep their colour, and the rest of the plan moves back.
+    pub fn roll(&self, today: NaiveDate) -> Result<()> {
+        let Some(course) = self
+            .0
+            .query_row("select id from course where status = 'active'", [], |r| r.get::<_, i64>(0))
+            .optional()?
+        else {
+            return Ok(());
+        };
+        while let Some((chapter, due)) = self
+            .0
+            .query_row(
+                "select id, due_on from chapter where course_id = ?1 and passed_on is null and due_on < ?2 order by n limit 1",
+                params![course, today],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, NaiveDate>(1)?)),
+            )
+            .optional()?
+        {
+            let tried: bool = self.0.query_row(
+                "select exists (select 1 from attempt where chapter_id = ?1 and day = ?2)",
+                params![chapter, due],
+                |r| r.get(0),
+            )?;
+            // "or ignore" keeps a day that was marked as paused.
+            self.0.execute(
+                "insert or ignore into slip values (?1, ?2, ?3)",
+                params![course, due, if tried { "tried" } else { "missed" }],
+            )?;
+            self.reschedule(course, due + Days::new(1))?;
+        }
+        Ok(())
+    }
+
+    /// The AI failed today, so today can't count as missed.
+    pub fn pause_today(&self, chapter: i64, today: NaiveDate) -> Result<()> {
+        self.0.execute(
+            "insert or ignore into slip select course_id, ?2, 'paused' from chapter where id = ?1",
+            params![chapter, today],
+        )?;
+        Ok(())
+    }
+
+    pub fn courses(&self, today: NaiveDate) -> Result<Vec<Course>> {
+        let mut list: Vec<Course> = self
+            .0
+            .prepare("select id, name, pages, minutes, weekdays, status, started_on, finished_on from course order by id desc")?
+            .query_map([], |r| {
+                Ok(Course {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    pages: r.get(2)?,
+                    minutes: r.get(3)?,
+                    weekdays: digits(&r.get::<_, String>(4)?),
+                    status: r.get(5)?,
+                    started_on: r.get(6)?,
+                    finished_on: r.get(7)?,
+                    chapters: vec![],
+                    slips: vec![],
+                })
+            })?
+            .collect::<Result<_>>()?;
+        for c in &mut list {
+            c.chapters = self
+                .0
+                .prepare(
+                    "select id, n, title, hook, first_page, last_page, minutes, due_on, passed_on, seen, note, draft,
+                     exists (select 1 from attempt a where a.chapter_id = chapter.id and a.day = ?2) from chapter where course_id = ?1 order by n",
+                )?
+                .query_map(params![c.id, today], |r| {
+                    Ok(Chapter {
+                        id: r.get(0)?,
+                        n: r.get(1)?,
+                        title: r.get(2)?,
+                        hook: r.get(3)?,
+                        first_page: r.get(4)?,
+                        last_page: r.get(5)?,
+                        minutes: r.get(6)?,
+                        due_on: r.get(7)?,
+                        passed_on: r.get(8)?,
+                        seen: r.get(9)?,
+                        note: r.get(10)?,
+                        draft: r.get(11)?,
+                        tried_today: r.get(12)?,
+                    })
+                })?
+                .collect::<Result<_>>()?;
+            c.slips = self
+                .0
+                .prepare("select day, kind from slip where course_id = ?1 order by day")?
+                .query_map([c.id], |r| {
+                    Ok(Slip {
+                        day: r.get(0)?,
+                        kind: r.get(1)?,
+                    })
+                })?
+                .collect::<Result<_>>()?;
+        }
+        Ok(list)
+    }
+
+    /// A chapter can be checked when its course is running, it isn't passed, and everything before it is.
+    pub fn is_open(&self, chapter: i64) -> Result<bool> {
+        self.0.query_row(
+            "select exists (select 1 from chapter c join course k on k.id = c.course_id
+               where c.id = ?1 and k.status = 'active' and c.passed_on is null
+               and not exists (select 1 from chapter b where b.course_id = c.course_id and b.n < c.n and b.passed_on is null))",
+            [chapter],
+            |r| r.get(0),
+        )
+    }
+
+    pub fn chapter_pages(&self, chapter: i64) -> Result<Vec<(u32, String)>> {
+        self.0
+            .prepare("select p.n, p.text from page p join chapter c on c.course_id = p.course_id where c.id = ?1 and p.n between c.first_page and c.last_page order by p.n")?
+            .query_map([chapter], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect()
+    }
+
+    pub fn ideas(&self, chapter: i64) -> Result<Vec<Idea>> {
+        self.0
+            .prepare("select id, idea, required, page from idea where chapter_id = ?1 order by id")?
+            .query_map([chapter], |r| {
+                Ok(Idea {
+                    id: r.get(0)?,
+                    idea: r.get(1)?,
+                    required: r.get(2)?,
+                    page: r.get(3)?,
+                })
+            })?
+            .collect()
+    }
+
+    pub fn set_ideas(&mut self, chapter: i64, ideas: &[(String, bool, u32)], follow_up: &str) -> Result<()> {
+        let tx = self.0.transaction()?;
+        for (idea, required, page) in ideas {
+            tx.execute(
+                "insert into idea (chapter_id, idea, required, page) values (?1, ?2, ?3, ?4)",
+                params![chapter, idea, required, page],
+            )?;
+        }
+        tx.execute("update chapter set follow_up = ?2 where id = ?1", params![chapter, follow_up])?;
+        tx.commit()
+    }
+
+    pub fn save_note(&self, chapter: i64, text: &str) -> Result<()> {
+        self.0.execute("update chapter set note = ?2 where id = ?1", params![chapter, text])?;
+        Ok(())
+    }
+
+    pub fn save_draft(&self, chapter: i64, text: &str) -> Result<()> {
+        self.0.execute("update chapter set draft = ?2 where id = ?1", params![chapter, text])?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_attempt(&self, chapter: i64, day: NaiveDate, text: &str, by_ai: &str, outcome: &str, results: &[Verdict], term: &str) -> Result<i64> {
+        self.0.execute(
+            "insert into attempt (chapter_id, day, text, by_ai, outcome, results, term) values (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![chapter, day, text, by_ai, outcome, serde_json::to_string(results).unwrap_or_default(), term],
+        )?;
+        let id = self.0.last_insert_rowid();
+        // The AI worked after all, so today is a normal day again.
+        self.0.execute(
+            "delete from slip where day = ?2 and kind = 'paused' and course_id = (select course_id from chapter where id = ?1)",
+            params![chapter, day],
+        )?;
+        self.pass_if(chapter, outcome, day)?;
+        Ok(id)
+    }
+
+    pub fn update_attempt(&self, a: &Attempt, today: NaiveDate) -> Result<()> {
+        self.0.execute(
+            "update attempt set outcome = ?2, results = ?3, answer = ?4 where id = ?1",
+            params![a.id, a.outcome, serde_json::to_string(&a.results).unwrap_or_default(), a.answer],
+        )?;
+        self.pass_if(a.chapter_id, &a.outcome, today)
+    }
+
+    fn pass_if(&self, chapter: i64, outcome: &str, day: NaiveDate) -> Result<()> {
+        if outcome == "passed" {
+            self.0
+                .execute("update chapter set passed_on = ?2 where id = ?1 and passed_on is null", params![chapter, day])?;
+        }
+        Ok(())
+    }
+
+    pub fn attempt(&self, id: i64) -> Result<Attempt> {
+        self.0.query_row(&format!("{ATTEMPT} where a.id = ?1"), [id], attempt)
+    }
+
+    pub fn history(&self, chapter: i64) -> Result<Vec<Attempt>> {
+        self.0
+            .prepare(&format!("{ATTEMPT} where a.chapter_id = ?1 order by a.id"))?
+            .query_map([chapter], attempt)?
+            .collect()
+    }
+
+    pub fn mark_seen(&self, course: i64) -> Result<()> {
+        self.0
+            .execute("update chapter set seen = 1 where course_id = ?1 and passed_on is not null", [course])?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn day(d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2027, 1, d).unwrap()
+    }
+
+    /// Four chapters, one a day from January 4, 2027, which is a Monday.
+    fn course() -> (Store, i64, Vec<i64>) {
+        let mut s = Store::open(Connection::open_in_memory().unwrap()).unwrap();
+        let id = s.new_draft("Test").unwrap();
+        let chapters: Vec<NewChapter> = (1..=4)
+            .map(|n| NewChapter {
+                title: format!("Chapter {n}"),
+                hook: String::new(),
+                first_page: n,
+                last_page: n,
+                minutes: 30,
+            })
+            .collect();
+        s.fill_draft(
+            id,
+            "Test",
+            45,
+            &[1, 2, 3, 4, 5, 6, 7],
+            &["one".into(), "two".into(), "three".into(), "four".into()],
+            &chapters,
+        )
+        .unwrap();
+        s.activate(id, day(4)).unwrap();
+        let ids = s.courses(day(4)).unwrap()[0].chapters.iter().map(|c| c.id).collect();
+        (s, id, ids)
+    }
+
+    fn due(s: &Store) -> Vec<NaiveDate> {
+        s.courses(day(4)).unwrap()[0].chapters.iter().map(|c| c.due_on.unwrap()).collect()
+    }
+
+    fn slips(s: &Store) -> Vec<(NaiveDate, String)> {
+        s.courses(day(4)).unwrap().remove(0).slips.into_iter().map(|x| (x.day, x.kind)).collect()
+    }
+
+    #[test]
+    fn a_missed_day_stays_red_and_the_plan_moves_back() {
+        let (s, _, ids) = course();
+        s.add_attempt(ids[0], day(4), "text", "ai", "again", &[], "").unwrap();
+        s.roll(day(6)).unwrap();
+        assert_eq!(slips(&s), [(day(4), "tried".into()), (day(5), "missed".into())]);
+        assert_eq!(due(&s), [day(6), day(7), day(8), day(9)]);
+        s.roll(day(6)).unwrap();
+        assert_eq!(slips(&s).len(), 2);
+    }
+
+    #[test]
+    fn a_day_the_ai_failed_is_not_missed() {
+        let (s, _, ids) = course();
+        s.pause_today(ids[0], day(4)).unwrap();
+        s.roll(day(5)).unwrap();
+        assert_eq!(slips(&s), [(day(4), "paused".into())]);
+    }
+
+    #[test]
+    fn chapters_passed_early_keep_their_days() {
+        let (s, _, ids) = course();
+        for id in &ids[..3] {
+            s.add_attempt(*id, day(4), "text", "ai", "passed", &[], "").unwrap();
+        }
+        s.roll(day(7)).unwrap();
+        assert!(slips(&s).is_empty());
+        s.roll(day(8)).unwrap();
+        assert_eq!(slips(&s), [(day(7), "missed".into())]);
+        assert_eq!(due(&s), [day(4), day(5), day(6), day(8)]);
+    }
+
+    #[test]
+    fn only_the_next_chapter_is_open() {
+        let (s, _, ids) = course();
+        assert!(s.is_open(ids[0]).unwrap());
+        assert!(!s.is_open(ids[1]).unwrap());
+        s.add_attempt(ids[0], day(4), "text", "ai", "passed", &[], "").unwrap();
+        assert!(!s.is_open(ids[0]).unwrap());
+        assert!(s.is_open(ids[1]).unwrap());
+    }
+
+    #[test]
+    fn a_break_leaves_no_red_days() {
+        let (s, id, ids) = course();
+        s.add_attempt(ids[0], day(4), "text", "ai", "passed", &[], "").unwrap();
+        s.close(id, "ended", day(4)).unwrap();
+        s.roll(day(20)).unwrap();
+        s.activate(id, day(20)).unwrap();
+        s.roll(day(20)).unwrap();
+        assert!(slips(&s).is_empty());
+        assert_eq!(due(&s), [day(4), day(20), day(21), day(22)]);
+    }
+
+    #[test]
+    fn deleting_a_course_removes_everything_in_it() {
+        let (s, id, ids) = course();
+        s.add_attempt(ids[0], day(4), "text", "ai", "again", &[], "").unwrap();
+        s.delete_course(id).unwrap();
+        for table in ["course", "page", "chapter", "attempt"] {
+            let left: i64 = s.0.query_row(&format!("select count(*) from {table}"), [], |r| r.get(0)).unwrap();
+            assert_eq!(left, 0, "{table}");
+        }
+    }
+}

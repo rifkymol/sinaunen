@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["results", "term"],
+  "properties": {
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "evidence", "source", "hint"],
+        "properties": {
+          "id": { "type": "string" },
+          "status": { "type": "string", "enum": ["covered", "partial", "missing", "wrong"] },
+          "evidence": { "type": "string" },
+          "source": { "type": "string" },
+          "hint": { "type": "string" }
+        }
+      }
+    },
+    "term": { "type": "string" }
+  }
+}

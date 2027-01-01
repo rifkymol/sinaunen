@@ -1,0 +1,36 @@
+# Contributing
+
+Bug reports, ideas, and code are all welcome.
+
+**Found a bug?** [Open an issue](https://github.com/rifkymol/sinaunen/issues) with what you did, what you expected, and what happened. Please don't attach a PDF that you aren't allowed to share.
+
+**Want to build something bigger?** Open an issue first, so we can agree on the idea before you spend time on it. [The decisions](docs/decisions.md) explain why things are the way they are.
+
+## Set up
+
+Follow [Run it](README.md#run-it) in the README. To keep test data away from your own courses, set `SINAUNEN_DATA_DIR` to an empty folder before you start the app.
+
+## Where things are
+
+| Folder | What it holds |
+| --- | --- |
+| `src/screens/` | One file for each screen (React) |
+| `src/motion.ts` | All animations |
+| `src/calendar.ts` | The progress squares |
+| `src-tauri/src/rules.rs` | When a chapter is passed |
+| `src-tauri/src/store.rs` | The database and the daily plan |
+| `src-tauri/src/ai.rs` | Running Claude Code and Codex |
+| `src-tauri/prompts/` | What we ask the AI, and the shape of its answers |
+
+## Before you open a pull request
+
+```sh
+npm run build
+npm test
+cd src-tauri
+cargo fmt
+cargo clippy --all-targets
+cargo test
+```
+
+If you changed a prompt, try it with a real PDF. Write in the pull request which AI you used and what it answered.

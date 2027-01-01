@@ -1,0 +1,282 @@
+//! Runs the learner's own Claude Code or Codex. We never read, store or pass on their sign-in.
+
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde_json::Value;
+use std::{
+    env,
+    ffi::OsString,
+    fs,
+    io::{Read, Write},
+    path::PathBuf,
+    process::{Command, Stdio},
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::{Duration, Instant},
+};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Ai {
+    /// "codex" or "claude"
+    pub name: String,
+    /// Empty means the AI's own default.
+    pub model: String,
+    pub effort: String,
+}
+
+impl Ai {
+    pub fn title(&self) -> &'static str {
+        if self.name == "claude" {
+            "Claude Code"
+        } else {
+            "Codex"
+        }
+    }
+
+    /// Shown in the history, so different results can be traced to a model.
+    pub fn label(&self) -> String {
+        let model = if self.model.is_empty() { "default model" } else { &self.model };
+        let effort = if self.effort.is_empty() { "default" } else { &self.effort };
+        format!("{}, {model}, {effort} effort", self.title())
+    }
+
+    /// Settings end up on a command line, so only known values are accepted.
+    pub fn valid(&self) -> bool {
+        let word = |s: &str| s.len() < 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || "-._".contains(c)) && !s.starts_with('-');
+        ["codex", "claude"].contains(&self.name.as_str()) && word(&self.model) && ["", "low", "medium", "high"].contains(&self.effort.as_str())
+    }
+}
+
+/// An error the screen can explain. `kind` is one of: limit, signed_out, missing, slow, cancelled, other.
+#[derive(Debug, Clone, Serialize)]
+pub struct Fail {
+    pub kind: &'static str,
+    pub message: String,
+}
+
+impl Fail {
+    pub fn new(kind: &'static str, message: impl Into<String>) -> Self {
+        Self { kind, message: message.into() }
+    }
+}
+
+impl<E: std::error::Error> From<E> for Fail {
+    fn from(e: E) -> Self {
+        Self::new("other", e.to_string())
+    }
+}
+
+/// Apps opened from a dock or start menu often get a short PATH, so the usual places are added.
+fn search_path() -> OsString {
+    let mut dirs: Vec<PathBuf> = env::var_os("PATH").map(|p| env::split_paths(&p).collect()).unwrap_or_default();
+    if let Some(home) = env::home_dir() {
+        dirs.extend([".local/bin", ".npm-global/bin", ".bun/bin"].map(|d| home.join(d)));
+    }
+    if cfg!(unix) {
+        dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+    }
+    env::join_paths(dirs).unwrap_or_default()
+}
+
+fn command(name: &str) -> Option<Command> {
+    let path = search_path();
+    let program = which::which_in(name, Some(&path), env::temp_dir()).ok()?;
+    let mut cmd = Command::new(program);
+    cmd.env("PATH", path);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    Some(cmd)
+}
+
+/// Runs a program to the end, or stops it when it takes too long or the learner cancels.
+fn run(mut cmd: Command, input: &str, stop: &AtomicBool, limit: Duration) -> Result<(bool, String, String), Fail> {
+    let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let (mut stdin, stdout, stderr) = (child.stdin.take().unwrap(), child.stdout.take().unwrap(), child.stderr.take().unwrap());
+    let input = input.to_owned();
+    // A program that stops early closes its input. Its own error message says why.
+    thread::spawn(move || stdin.write_all(input.as_bytes()));
+    let read = |mut from: Box<dyn Read + Send>| {
+        thread::spawn(move || {
+            let mut bytes = Vec::new();
+            let _ = from.read_to_end(&mut bytes);
+            String::from_utf8_lossy(&bytes).into_owned()
+        })
+    };
+    let (out, err) = (read(Box::new(stdout)), read(Box::new(stderr)));
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        let cancelled = stop.load(Ordering::Relaxed);
+        if cancelled || started.elapsed() > limit {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(if cancelled {
+                Fail::new("cancelled", "Stopped")
+            } else {
+                Fail::new("slow", "It took too long to answer.")
+            });
+        }
+        thread::sleep(Duration::from_millis(80));
+    };
+    Ok((status.success(), out.join().unwrap_or_default(), err.join().unwrap_or_default()))
+}
+
+/// Turns a program's own error text into something the screen can explain.
+fn explain(ai: &Ai, text: &str) -> Fail {
+    let low = text.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| low.contains(w));
+    if has(&["usage limit", "rate limit", "rate_limit", "limit reached", "hit your limit", "out of credits"]) {
+        return Fail::new("limit", format!("{} has reached its limit.", ai.title()));
+    }
+    if has(&[
+        "not logged in",
+        "please run /login",
+        "login required",
+        "401",
+        "unauthorized",
+        "not authenticated",
+        "invalid api key",
+    ]) {
+        return Fail::new("signed_out", format!("Sign in to {} first.", ai.title()));
+    }
+    let last: String = text
+        .trim()
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("No message")
+        .chars()
+        .take(300)
+        .collect();
+    Fail::new("other", last)
+}
+
+/// Asks one question and returns the answer in the shape of `schema`.
+/// The AI works in an empty folder. Claude Code gets no tools, and Codex runs in its read-only sandbox.
+pub fn ask<T: DeserializeOwned>(ai: &Ai, rules: &str, schema: &str, input: &str, stop: &AtomicBool, limit: Duration) -> Result<T, Fail> {
+    if !ai.valid() {
+        return Err(Fail::new("other", "Choose an AI in Settings first."));
+    }
+    let mut cmd = command(&ai.name).ok_or_else(|| Fail::new("missing", format!("{} isn't installed on this computer.", ai.title())))?;
+    let dir = tempfile::Builder::new().prefix("sinaunen-").tempdir()?;
+    cmd.current_dir(dir.path());
+    let schema: Value = serde_json::from_str(schema)?;
+    let odd = || Fail::new("other", format!("{} sent an answer Sinaunen couldn't read.", ai.title()));
+
+    if ai.name == "claude" {
+        let rules_file = dir.path().join("rules.md");
+        fs::write(&rules_file, rules)?;
+        cmd.args([
+            "-p",
+            "--tools",
+            "",
+            "--strict-mcp-config",
+            "--setting-sources",
+            "",
+            "--disable-slash-commands",
+            "--no-session-persistence",
+        ]);
+        cmd.args(["--output-format", "json", "--json-schema", &schema.to_string()]);
+        cmd.arg("--system-prompt-file").arg(rules_file);
+        if !ai.model.is_empty() {
+            cmd.args(["--model", &ai.model]);
+        }
+        if !ai.effort.is_empty() {
+            cmd.args(["--effort", &ai.effort]);
+        }
+        let (_, out, err) = run(cmd, input, stop, limit)?;
+        let Ok(mut reply) = serde_json::from_str::<Value>(out.trim()) else {
+            return Err(explain(ai, if err.trim().is_empty() { &out } else { &err }));
+        };
+        if reply["is_error"] == true {
+            return Err(explain(ai, reply["result"].as_str().unwrap_or_default()));
+        }
+        return serde_json::from_value(reply["structured_output"].take()).map_err(|_| odd());
+    }
+
+    let (schema_file, answer) = (dir.path().join("schema.json"), dir.path().join("answer.json"));
+    fs::write(&schema_file, schema.to_string())?;
+    cmd.args(["exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "-s", "read-only"]);
+    cmd.arg("--output-schema").arg(schema_file).arg("-o").arg(&answer);
+    if !ai.model.is_empty() {
+        cmd.args(["-m", &ai.model]);
+    }
+    if !ai.effort.is_empty() {
+        cmd.args(["-c", &format!("model_reasoning_effort={}", ai.effort)]);
+    }
+    cmd.arg("-");
+    let (ok, out, err) = run(cmd, &format!("{rules}\n\n{input}"), stop, limit)?;
+    if !ok {
+        return Err(explain(ai, if err.trim().is_empty() { &out } else { &err }));
+    }
+    serde_json::from_str(&fs::read_to_string(answer).map_err(|_| odd())?).map_err(|_| odd())
+}
+
+#[derive(Debug, Serialize)]
+pub struct Found {
+    pub name: &'static str,
+    pub installed: bool,
+    pub signed_in: bool,
+}
+
+/// Asks each program itself whether it is signed in. Only its yes or no is used.
+pub fn find() -> Vec<Found> {
+    let check = |name: &'static str, args: &'static [&'static str]| {
+        thread::spawn(move || {
+            let Some(mut cmd) = command(name) else {
+                return Found {
+                    name,
+                    installed: false,
+                    signed_in: false,
+                };
+            };
+            cmd.args(args).current_dir(env::temp_dir());
+            let signed_in = match run(cmd, "", &AtomicBool::new(false), Duration::from_secs(20)) {
+                Ok((ok, out, _)) => ok && !out.replace(' ', "").contains("\"loggedIn\":false"),
+                Err(_) => false,
+            };
+            Found {
+                name,
+                installed: true,
+                signed_in,
+            }
+        })
+    };
+    let jobs = [check("codex", &["login", "status"]), check("claude", &["auth", "status"])];
+    jobs.into_iter().filter_map(|j| j.join().ok()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ai(name: &str, model: &str, effort: &str) -> Ai {
+        Ai {
+            name: name.into(),
+            model: model.into(),
+            effort: effort.into(),
+        }
+    }
+
+    #[test]
+    fn only_known_settings_reach_the_command_line() {
+        assert!(ai("codex", "", "low").valid());
+        assert!(ai("claude", "claude-sonnet-5-6", "").valid());
+        assert!(!ai("sh", "", "").valid());
+        assert!(!ai("codex", "--dangerous", "").valid());
+        assert!(!ai("codex", "a b", "").valid());
+        assert!(!ai("codex", "", "extreme").valid());
+    }
+
+    #[test]
+    fn errors_are_sorted_by_what_the_learner_can_do() {
+        let codex = ai("codex", "", "");
+        assert_eq!(explain(&codex, "You've hit your usage limit. Try again at 4 PM").kind, "limit");
+        assert_eq!(explain(&codex, "Error: Not logged in").kind, "signed_out");
+        assert_eq!(explain(&codex, "first\nsomething broke\n").message, "something broke");
+    }
+}
