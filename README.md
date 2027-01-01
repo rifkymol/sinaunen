@@ -1,3 +1,5 @@
+<img src="src-tauri/icons/icon.svg" alt="" width="96">
+
 # Sinaunen
 
 [![CI](https://github.com/rifkymol/sinaunen/actions/workflows/ci.yml/badge.svg)](https://github.com/rifkymol/sinaunen/actions/workflows/ci.yml)
