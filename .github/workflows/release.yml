@@ -66,7 +66,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf xdg-utils imagemagick xvfb
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf xdg-utils imagemagick xvfb dbus at-spi2-core
       - name: Build for both kinds of Mac
         if: runner.os == 'macOS'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
@@ -81,7 +81,10 @@ jobs:
           path: window*.png
           if-no-files-found: ignore
           retention-days: 7
+      - name: List the licenses of everything inside
+        if: runner.os == 'Linux'
+        run: node scripts/licenses.mjs src-tauri/target/bundle/third-party-licenses.txt
       - name: Add it to the draft
         env:
           GH_TOKEN: ${{ github.token }}
-        run: find src-tauri/target -path '*/bundle/*' \( -name '*-setup.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' \) -type f -exec gh release upload "${{ needs.draft.outputs.tag }}" --clobber {} +
+        run: find src-tauri/target -path '*/bundle/*' \( -name '*-setup.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' -o -name 'third-party-licenses.txt' \) -type f -exec gh release upload "${{ needs.draft.outputs.tag }}" --clobber {} +
