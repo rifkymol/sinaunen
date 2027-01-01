@@ -6,7 +6,7 @@ The choices that shape Sinaunen, and why. When one changes, we update it here.
 
 **Tauri, Rust, and React.** Tauri apps are small because they use the web view that the system already has. React and TypeScript are familiar to many people, which makes it easier to contribute.
 
-**Bring your own AI.** The app is free, so it can't pay for everyone's AI. Many people already have a Claude or ChatGPT plan. Before we share installers, we want to confirm with the AI providers that this use is fine.
+**Bring your own AI.** The app is free, so it can't pay for everyone's AI. Many people already have a Claude or ChatGPT plan. Sinaunen runs their own Claude Code CLI or Codex CLI, unchanged, and never reads the sign-in. In October 2026, [Anthropic's help page](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) said that `claude -p` and third-party apps count toward the normal plan limits. We found no similar page from OpenAI. Neither company has approved Sinaunen, and their rules can change. If they do, we will adapt the app.
 
 **Explaining is the only way forward.** There is no skip button. Explaining shows gaps that rereading hides. Hints ask a question and never give the answer.
 
