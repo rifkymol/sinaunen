@@ -87,4 +87,4 @@ jobs:
       - name: Add it to the draft
         env:
           GH_TOKEN: ${{ github.token }}
-        run: find src-tauri/target -path '*/bundle/*' \( -name '*-setup.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' -o -name 'third-party-licenses.txt' \) -type f -exec gh release upload "${{ needs.draft.outputs.tag }}" --clobber {} +
+        run: find src-tauri/target -path '*/bundle/*' \( -name 'Sinaunen_*.*' -o -name 'third-party-licenses.txt' \) -type f -exec gh release upload "${{ needs.draft.outputs.tag }}" --clobber {} +
