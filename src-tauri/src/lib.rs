@@ -50,8 +50,9 @@ impl App {
         self.store.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn pdf(&self, course: i64) -> PathBuf {
-        self.files.join(format!("{course}.pdf"))
+    /// Where our copy of a course's file can be. Only one of them exists.
+    fn copies(&self, course: i64) -> [PathBuf; 3] {
+        ["pdf", "docx", "md"].map(|kind| self.files.join(format!("{course}.{kind}")))
     }
 
     fn ai(&self) -> Answer<Ai> {
@@ -66,8 +67,7 @@ impl App {
 
     fn remove(&self, course: i64) -> Answer<()> {
         self.store().delete_course(course)?;
-        let file = self.pdf(course);
-        if file.exists() {
+        for file in self.copies(course).iter().filter(|f| f.exists()) {
             fs::remove_file(file)?;
         }
         Ok(())
@@ -142,31 +142,78 @@ fn set_ai(app: State<App>, ai: Ai) -> Answer<()> {
     Ok(app.store().set_ai(&ai)?)
 }
 
-/// Copies a PDF into the app's own folder, so the course keeps working if the original moves.
+/// Tells what kind of file this is: pdf, docx, or md. The content counts first, then the name.
+fn kind_of(path: &Path, bytes: &[u8]) -> Answer<&'static str> {
+    let ending = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+    if bytes[..bytes.len().min(1024)].windows(5).any(|w| w == b"%PDF-") {
+        Ok("pdf")
+    } else if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
+        Err(no(
+            "This Word file is from an old version or has a password. Save it as a .docx without a password first.",
+        ))
+    } else if ending == "docx" && bytes.starts_with(b"PK") {
+        Ok("docx")
+    } else if ending == "md" || ending == "markdown" {
+        Ok("md")
+    } else {
+        Err(no("Sinaunen can read PDF, Word (.docx), and Markdown files."))
+    }
+}
+
+/// Copies a file into the app's own folder, so the course keeps working if the original moves.
 #[tauri::command(async)]
-fn import_pdf(app: State<App>, path: String) -> Answer<(i64, String)> {
+fn import_file(app: State<App>, path: String) -> Answer<(i64, String, &'static str)> {
     let path = Path::new(&path);
     let bytes = fs::read(path).map_err(|_| no("That file couldn't be opened."))?;
-    if !bytes[..bytes.len().min(1024)].windows(5).any(|w| w == b"%PDF-") {
-        return Err(no("That isn't a PDF. Other formats will come later."));
-    }
+    let kind = kind_of(path, &bytes)?;
     let drafts = app.store().drafts()?;
     for old in drafts {
         app.remove(old)?;
     }
     let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let id = app.store().new_draft(&name)?;
-    fs::write(app.pdf(id), bytes)?;
-    Ok((id, name))
+    fs::write(app.files.join(format!("{id}.{kind}")), bytes)?;
+    Ok((id, name, kind))
 }
 
 #[tauri::command(async)]
-fn read_pdf(app: State<App>, course: i64) -> Answer<Response> {
-    Ok(Response::new(fs::read(app.pdf(course)).map_err(|_| no("The PDF of this course is missing."))?))
+fn read_file(app: State<App>, course: i64) -> Answer<Response> {
+    let file = app.copies(course).into_iter().find(|f| f.exists());
+    let bytes = file.and_then(|f| fs::read(f).ok());
+    Ok(Response::new(bytes.ok_or_else(|| no("The file of this course is missing."))?))
+}
+
+/// A picture that a Markdown file shows, as a data address. It has to be in the same folder or below it.
+fn picture_near(file: &Path, src: &str) -> Option<String> {
+    let folder = file.parent()?.canonicalize().ok()?;
+    let picture = folder.join(src).canonicalize().ok()?;
+    if !picture.starts_with(&folder) || picture.metadata().ok()?.len() > 20_000_000 {
+        return None;
+    }
+    let bytes = fs::read(picture).ok()?;
+    let kind = match bytes.as_slice() {
+        [0x89, b'P', b'N', b'G', ..] => "png",
+        [0xFF, 0xD8, 0xFF, ..] => "jpeg",
+        [b'G', b'I', b'F', b'8', ..] => "gif",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "webp",
+        _ => return None,
+    };
+    Some(format!("data:image/{kind};base64,{}", BASE64_STANDARD.encode(bytes)))
 }
 
 #[tauri::command(async)]
-fn make_plan(app: State<App>, course: i64, pages: Vec<String>, minutes: u32, weekdays: Vec<u8>) -> Answer<()> {
+fn nearby_picture(path: String, src: String) -> Answer<String> {
+    picture_near(Path::new(&path), &src).ok_or_else(|| no("This picture couldn't be loaded."))
+}
+
+/// One page of a Word or Markdown course. Empty for a PDF.
+#[tauri::command(async)]
+fn sheet(app: State<App>, course: i64, page: u32) -> Answer<Option<String>> {
+    Ok(app.store().sheet(course, page)?)
+}
+
+#[tauri::command(async)]
+fn make_plan(app: State<App>, course: i64, pages: Vec<String>, sheets: Vec<String>, minutes: u32, weekdays: Vec<u8>) -> Answer<()> {
     if app.store().status(course)? != "draft" {
         return Err(no("This course has already started."));
     }
@@ -174,12 +221,20 @@ fn make_plan(app: State<App>, course: i64, pages: Vec<String>, minutes: u32, wee
         return Err(no("Choose at least one study day."));
     }
     if pages.iter().map(|p| p.trim().len()).sum::<usize>() < 200 {
-        return Err(no("This PDF has no text to read. It may be a scan, and scans aren't supported yet."));
+        return Err(no(if sheets.is_empty() {
+            "This PDF has no text to read. It may be a scan, and scans aren't supported yet."
+        } else {
+            "This file has too little text to study."
+        }));
+    }
+    if !sheets.is_empty() && sheets.len() != pages.len() {
+        return Err(no("This file couldn't be read. Try adding it again."));
     }
     let (ai, stop) = (app.ai()?, app.new_stop());
     let (name, chapters) = study::outline(&ai, &pages, minutes, &stop)?;
     let mut store = app.store();
     store.fill_draft(course, &name, minutes, &weekdays, &pages, &chapters)?;
+    store.set_sheets(course, &sheets)?;
     Ok(store.reschedule(course, today())?)
 }
 
@@ -233,7 +288,7 @@ fn simple_page(app: State<App>, course: i64, page: u32) -> Answer<Option<SimpleP
     }))
 }
 
-/// Writes the simple version of a page, or a new one. `image` is the page as a JPEG in base64.
+/// Writes the simple version of a page, or a new one. `image` is a JPEG in base64, or empty when there is nothing to see.
 #[tauri::command(async)]
 fn simplify_page(app: State<App>, course: i64, page: u32, image: String) -> Answer<SimplePage> {
     let (chapter, title) = app.store().reached(course, page)?.ok_or_else(|| no("This page opens with its chapter."))?;
@@ -242,7 +297,14 @@ fn simplify_page(app: State<App>, course: i64, page: u32, image: String) -> Answ
     let image = BASE64_STANDARD.decode(image).map_err(|_| no("This page couldn't be read."))?;
     let old = app.store().simple(course, page)?.and_then(|s| serde_json::from_str(&s.1).ok());
     let ai = app.ai()?;
-    let content = simplify::simplify(&ai, &title, text(page.saturating_sub(1)), text(page), &image, old.as_ref())?;
+    let content = simplify::simplify(
+        &ai,
+        &title,
+        text(page.saturating_sub(1)),
+        text(page),
+        Some(image.as_slice()).filter(|i| !i.is_empty()),
+        old.as_ref(),
+    )?;
     app.store().set_simple(course, page, ai.title(), &serde_json::to_string(&content)?)?;
     Ok(SimplePage {
         by_ai: ai.title().into(),
@@ -440,8 +502,10 @@ pub fn run() {
             overview,
             find_ai,
             set_ai,
-            import_pdf,
-            read_pdf,
+            import_file,
+            read_file,
+            nearby_picture,
+            sheet,
             make_plan,
             start_course,
             end_course,
@@ -465,4 +529,37 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Sinaunen");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_are_recognised_by_what_is_inside() {
+        let kind = |name: &str, bytes: &[u8]| kind_of(Path::new(name), bytes).ok();
+        assert_eq!(kind("book.PDF", b"%PDF-1.7"), Some("pdf"));
+        assert_eq!(kind("Notes.DOCX", b"PK\x03\x04"), Some("docx"));
+        assert_eq!(kind("notes.md", b"# Hi"), Some("md"));
+        assert_eq!(kind("old.doc", &[0xD0, 0xCF, 0x11, 0xE0]), None);
+        assert_eq!(kind("fake.docx", b"hello"), None);
+        assert_eq!(kind("slides.pptx", b"PK\x03\x04"), None);
+    }
+
+    #[test]
+    fn a_markdown_file_only_gets_pictures_from_its_own_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let notes = dir.path().join("notes");
+        fs::create_dir_all(notes.join("img")).unwrap();
+        fs::write(notes.join("img/a.png"), b"\x89PNG....").unwrap();
+        fs::write(dir.path().join("private.png"), b"\x89PNG....").unwrap();
+        fs::write(notes.join("text.png"), b"not a picture").unwrap();
+        let find = |src: &str| picture_near(&notes.join("a.md"), src);
+        assert!(find("img/a.png").unwrap().starts_with("data:image/png;base64,"));
+        assert!(find("./img/a.png").is_some());
+        assert_eq!(find("../private.png"), None);
+        assert_eq!(find(&dir.path().join("private.png").to_string_lossy()), None);
+        assert_eq!(find("text.png"), None);
+        assert_eq!(find("missing.png"), None);
+    }
 }

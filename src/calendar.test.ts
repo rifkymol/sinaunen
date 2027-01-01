@@ -6,7 +6,7 @@ const chapter = (n: number, due_on: string, extra: Partial<Chapter> = {}): Chapt
   id: n, n, title: `Chapter ${n}`, hook: "", first_page: n, last_page: n, minutes: 30, due_on, passed_on: null, seen: false, note: "", draft: "", tried_today: false, ...extra,
 });
 const course = (chapters: Chapter[], extra: Partial<Course> = {}): Course => ({
-  id: 1, name: "Test", pages: 9, minutes: 45, weekdays: [1, 2, 3, 4, 5, 6, 7], status: "active", started_on: null, finished_on: null, chapters, slips: [],
+  id: 1, name: "Test", pages: 9, minutes: 45, weekdays: [1, 2, 3, 4, 5, 6, 7], status: "active", started_on: null, finished_on: null, sheets: false, chapters, slips: [],
   exam: { on: null, status: "", tried_today: false, size: 6, need: 5 }, ...extra,
 });
 

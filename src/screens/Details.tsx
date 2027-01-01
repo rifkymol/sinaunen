@@ -4,7 +4,7 @@ import { findChapter, useApp } from "../app-context";
 import { longDay } from "../calendar";
 import { change } from "../motion";
 import { Button, Header, Page, Square } from "../ui";
-import { Pages } from "./PdfPage";
+import { Pages } from "./BookPage";
 
 const TABS = [["material", "Material"], ["history", "History"], ["notes", "Notes"]] as const;
 const OUTCOME = { passed: "Passed", again: "Needed work", follow_up: "One question left" };

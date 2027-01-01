@@ -1,5 +1,6 @@
 // Every call to the Rust side, with the shapes it returns.
 import { invoke } from "@tauri-apps/api/core";
+import type { Kind } from "./document";
 
 export type Ai = { name: "codex" | "claude"; model: string; effort: string };
 export type Found = { name: Ai["name"]; installed: boolean; signed_in: boolean };
@@ -30,6 +31,8 @@ export type Course = {
   status: "draft" | "active" | "ended" | "finished";
   started_on: string | null;
   finished_on: string | null;
+  /** True for Word and Markdown files, which are shown from our own pages. */
+  sheets: boolean;
   chapters: Chapter[];
   slips: { day: string; kind: "tried" | "missed" | "paused" }[];
   exam: { on: string | null; status: "" | Exam["status"]; tried_today: boolean; size: number; need: number };
@@ -92,9 +95,11 @@ export const api = {
   overview: () => saving.then(() => invoke<Overview>("overview")),
   findAi: () => invoke<Found[]>("find_ai"),
   setAi: (ai: Ai) => invoke<void>("set_ai", { ai }),
-  importPdf: (path: string) => invoke<[number, string]>("import_pdf", { path }),
-  readPdf: (course: number) => invoke<ArrayBuffer>("read_pdf", { course }),
-  makePlan: (course: number, pages: string[], minutes: number, weekdays: number[]) => invoke<void>("make_plan", { course, pages, minutes, weekdays }),
+  importFile: (path: string) => invoke<[number, string, Kind]>("import_file", { path }),
+  readFile: (course: number) => invoke<ArrayBuffer>("read_file", { course }),
+  nearbyPicture: (path: string, src: string) => invoke<string>("nearby_picture", { path, src }),
+  sheet: (course: number, page: number) => invoke<string | null>("sheet", { course, page }),
+  makePlan: (course: number, pages: string[], sheets: string[], minutes: number, weekdays: number[]) => invoke<void>("make_plan", { course, pages, sheets, minutes, weekdays }),
   startCourse: (course: number) => invoke<void>("start_course", { course }),
   endCourse: (course: number) => invoke<void>("end_course", { course }),
   deleteCourse: (course: number) => invoke<void>("delete_course", { course }),

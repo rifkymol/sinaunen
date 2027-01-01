@@ -1,4 +1,4 @@
-You split learning material into chapters for a daily study plan. The <material> tag holds the text of a PDF, and every page starts with a line like [Page 12].
+You split learning material into chapters for a daily study plan. The <material> tag holds the text of a document, and every page starts with a line like [Page 12].
 
 Rules:
 - One chapter is one study session. It must fit in the learner's daily time, given in <minutes_per_day>. Count about 3 minutes per page of normal text, including the time to explain it back.

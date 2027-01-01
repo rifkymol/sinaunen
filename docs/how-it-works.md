@@ -5,14 +5,14 @@ Sinaunen is a [Tauri](https://tauri.app) app. React draws the screens, and Rust 
 ```mermaid
 flowchart LR
   screens["Screens (React)"] -- commands --> core["Core (Rust)"]
-  core --> db[("SQLite + PDF files")]
+  core --> db[("SQLite + your files")]
   core -- "runs, one question at a time" --> ai["Claude Code or Codex"]
   screens -- "PDF.js" --> pages["PDF pages and their text"]
 ```
 
-## From PDF to plan
+## From file to plan
 
-1. The app copies the PDF into its own folder. PDF.js reads the text of every page.
+1. The app copies the file into its own folder. For a PDF, PDF.js reads the text of every page. A Word or Markdown file has no fixed pages, so the app makes clean pages of its own, about one printed page each.
 2. The AI receives the text with page numbers and returns chapters: a title, a first and last page, and a reading time.
 3. The code cleans up the answer, because an AI can return overlapping or impossible pages. Then it gives every chapter a day.
 
@@ -37,19 +37,19 @@ flowchart TD
   copied -- no --> passed
 ```
 
-- **Key ideas** are written once for each chapter. Each one needs a quote that really exists in the PDF, or it is dropped. Every try is judged against the same list.
+- **Key ideas** are written once for each chapter. Each one needs a quote that really exists in the material, or it is dropped. Every try is judged against the same list.
 - **The pass rule is code, not AI.** No idea may be wrong, every required idea must be at least partly there, and 70% of the required ideas must be fully covered.
 - **A second look can only help.** When two checks disagree, the better result counts.
 - **Copied text** means that at least 20 words and 60% of the explanation appear in the same order in the chapter.
 
 ## Simplify
 
-1. **You ask for it, one page at a time.** The page always starts as the original PDF.
+1. **You ask for it, one page at a time.** The page always starts as the original.
 2. **AI gets the page as text and as a picture,** so it can also explain a diagram or a chart.
 3. **Code checks the drawings.** If a number isn't in the page's text, the chart says "Read from the picture" or "Example numbers".
 4. **The result is saved,** so opening it again costs nothing. You can ask for another explanation.
 
-Your own explanation is still checked against the PDF. Copying the simple version counts as copying.
+Your own explanation is still checked against the original. Copying the simple version counts as copying.
 
 ## The final exam
 
@@ -71,6 +71,8 @@ After a missed day, the rest of the plan moves back. A day on which the AI itsel
 
 ## Running the AI safely
 
-A PDF can contain text that tries to give the AI orders. So each question runs in a new, empty folder. Claude Code gets no tools at all, and Codex runs in its read-only sandbox. Answers must fit a fixed JSON shape, and the code checks them before it uses them.
+Links, styles and scripts are removed from Word and Markdown files before a page is saved. A Markdown file only gets pictures from its own folder, never from the internet.
 
-In the read-only sandbox, Codex can't change files but may still be able to read them. If you study a PDF from a source you don't trust, Claude Code is the safer choice.
+A file can contain text that tries to give the AI orders. So each question runs in a new, empty folder. Claude Code gets no tools at all, and Codex runs in its read-only sandbox. Answers must fit a fixed JSON shape, and the code checks them before it uses them.
+
+In the read-only sandbox, Codex can't change files but may still be able to read them. If you study a file from a source you don't trust, Claude Code is the safer choice.

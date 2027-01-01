@@ -38,6 +38,8 @@ create table if not exists question (
   chapter_id integer not null references chapter on delete cascade, idea_id integer not null references idea on delete cascade,
   page integer not null, kind text not null, question text not null, options text not null, answer text not null,
   reply text not null default '', correct integer);
+create table if not exists sheet (
+  course_id integer not null references course on delete cascade, n integer not null, html text not null, primary key (course_id, n));
 create table if not exists simple (
   course_id integer not null references course on delete cascade, page integer not null, by_ai text not null, content text not null,
   primary key (course_id, page));
@@ -128,6 +130,8 @@ pub struct Course {
     pub status: String,
     pub started_on: Option<NaiveDate>,
     pub finished_on: Option<NaiveDate>,
+    /// True for Word and Markdown files, which are shown from our own pages.
+    pub sheets: bool,
     pub chapters: Vec<Chapter>,
     pub slips: Vec<Slip>,
     pub exam: Final,
@@ -266,6 +270,22 @@ impl Store {
         tx.commit()
     }
 
+    /// The pages we made from a Word or Markdown file. A PDF has none.
+    pub fn set_sheets(&mut self, course: i64, sheets: &[String]) -> Result<()> {
+        let tx = self.0.transaction()?;
+        tx.execute("delete from sheet where course_id = ?1", [course])?;
+        for (i, html) in sheets.iter().enumerate() {
+            tx.execute("insert into sheet values (?1, ?2, ?3)", params![course, i + 1, html])?;
+        }
+        tx.commit()
+    }
+
+    pub fn sheet(&self, course: i64, n: u32) -> Result<Option<String>> {
+        self.0
+            .query_row("select html from sheet where course_id = ?1 and n = ?2", params![course, n], |r| r.get(0))
+            .optional()
+    }
+
     /// Gives every chapter that isn't passed yet a day, starting on or after `from`.
     pub fn reschedule(&self, course: i64, from: NaiveDate) -> Result<()> {
         let days: String = self.0.query_row("select weekdays from course where id = ?1", [course], |r| r.get(0))?;
@@ -354,7 +374,10 @@ impl Store {
     pub fn courses(&self, today: NaiveDate) -> Result<Vec<Course>> {
         let mut list: Vec<Course> = self
             .0
-            .prepare("select id, name, pages, minutes, weekdays, status, started_on, finished_on from course order by id desc")?
+            .prepare(
+                "select id, name, pages, minutes, weekdays, status, started_on, finished_on,
+                 exists (select 1 from sheet where course_id = course.id) from course order by id desc",
+            )?
             .query_map([], |r| {
                 Ok(Course {
                     id: r.get(0)?,
@@ -365,6 +388,7 @@ impl Store {
                     status: r.get(5)?,
                     started_on: r.get(6)?,
                     finished_on: r.get(7)?,
+                    sheets: r.get(8)?,
                     chapters: vec![],
                     slips: vec![],
                     exam: Final::default(),
@@ -831,6 +855,18 @@ mod tests {
         s.add_attempt(ids[0], day(4), "text", "ai", "passed", &[], "").unwrap();
         assert!(s.reached(id, 1).unwrap().is_some() && s.reached(id, 2).unwrap().is_some());
         assert_eq!(s.reached(id, 9).unwrap(), None);
+    }
+
+    #[test]
+    fn only_word_and_markdown_courses_have_sheets() {
+        let (mut s, id, _) = course();
+        assert!(!s.courses(day(4)).unwrap()[0].sheets);
+        s.set_sheets(id, &["<p>old</p>".into(), "<p>two</p>".into()]).unwrap();
+        s.set_sheets(id, &["<p>new</p>".into()]).unwrap();
+        assert!(s.courses(day(4)).unwrap()[0].sheets);
+        assert_eq!((s.sheet(id, 1).unwrap().as_deref(), s.sheet(id, 2).unwrap()), (Some("<p>new</p>"), None));
+        s.delete_course(id).unwrap();
+        assert_eq!(s.sheet(id, 1).unwrap(), None);
     }
 
     #[test]

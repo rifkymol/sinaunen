@@ -3,6 +3,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { api, toFail } from "../api";
 import { useApp } from "../app-context";
+import { readDocument } from "../document";
+import type { Sheet } from "../paginate";
 import { openPdf, readPages } from "../pdf";
 import { Button, Header, Page, plural, Problem, Title } from "../ui";
 
@@ -14,7 +16,7 @@ const Pill = ({ on, ...rest }: { on: boolean; onClick: () => void; children: str
 
 export default function NewCourse() {
   const { go } = useApp();
-  const [file, setFile] = useState<{ id: number; name: string; pages: number }>();
+  const [file, setFile] = useState<{ id: number; name: string; pages: number; sheets: Sheet[]; notes: string[] }>();
   const [minutes, setMinutes] = useState(45);
   const [days, setDays] = useState([1, 2, 3, 4, 5, 6, 7]);
   const [busy, setBusy] = useState("");
@@ -25,15 +27,20 @@ export default function NewCourse() {
     setProblem("");
     setBusy("Opening");
     try {
-      const [id, name] = await api.importPdf(path);
-      setFile({ id, name, pages: (await openPdf(id)).numPages });
+      const [id, name, kind] = await api.importFile(path);
+      if (kind === "pdf") setFile({ id, name, pages: (await openPdf(id)).numPages, sheets: [], notes: [] });
+      else {
+        const { sheets, notes } = await readDocument(id, kind, path);
+        if (!sheets.length) throw new Error("This file has no text to read.");
+        setFile({ id, name, pages: sheets.length, sheets, notes });
+      }
     } catch (e) {
       setProblem(toFail(e).message);
     }
     setBusy("");
   };
   const choose = async () => {
-    const path = await open({ multiple: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    const path = await open({ multiple: false, filters: [{ name: "PDF, Word, or Markdown", extensions: ["pdf", "docx", "md", "markdown"] }] });
     if (path) await add(path);
   };
   const plan = async () => {
@@ -41,9 +48,9 @@ export default function NewCourse() {
     setProblem("");
     setBusy("Reading the pages");
     try {
-      const pages = await readPages(await openPdf(file.id));
+      const pages = file.sheets.length ? file.sheets.map((s) => s.text) : await readPages(await openPdf(file.id));
       setBusy("Splitting it into chapters. A long book can take a few minutes.");
-      await api.makePlan(file.id, pages, minutes, days);
+      await api.makePlan(file.id, pages, file.sheets.map((s) => s.html), minutes, days);
       await go({ at: "review", course: file.id });
     } catch (e) {
       const fail = toFail(e);
@@ -72,12 +79,13 @@ export default function NewCourse() {
             <div className="min-w-0">
               <div className="font-medium wrap-anywhere">{file.name}</div>
               <div className="text-dim">{plural(file.pages, "page")}</div>
+              {file.notes.map((n) => <p key={n} className="mt-2">{n}</p>)}
             </div>
             {!busy && <Button look="link" onClick={() => setFile(undefined)}>Use another file</Button>}
           </div>
         ) : (
           <div className={`flex min-h-38 flex-col items-center justify-center gap-1 rounded-md border border-dashed p-6 text-center ${over ? "border-ink" : "border-edge"}`}>
-            <span>{busy || "Drop a PDF here"}</span>
+            <span>{busy || "Drop a PDF, Word, or Markdown file here"}</span>
             {!busy && <Button look="link" onClick={() => void choose()}>Choose a file</Button>}
           </div>
         )}

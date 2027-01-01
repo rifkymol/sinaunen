@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { useEffect, useRef, useState } from "react";
-import type { Chapter } from "../api";
+import { api, type Chapter } from "../api";
+import { useApp } from "../app-context";
 import { change } from "../motion";
 import { openPdf } from "../pdf";
 import { Button } from "../ui";
@@ -8,8 +9,35 @@ import SimplePage from "./SimplePage";
 
 const WIDTH = 640;
 
+type Props = { course: number; page: number; scale?: number; dark?: boolean };
+
+/** One page of the learner's own material. */
+export default function BookPage(props: Props) {
+  const { data } = useApp();
+  return data.courses.find((c) => c.id === props.course)?.sheets ? <Sheet {...props} /> : <PdfPage {...props} />;
+}
+
+/** A page from a Word or Markdown file. The HTML was cleaned when the file was added. */
+function Sheet({ course, page, scale = 100, dark = false }: Props) {
+  const [found, setFound] = useState<{ page: number; html: string | null }>();
+  useEffect(() => {
+    let gone = false;
+    const show = (html: string | null) => { if (!gone) setFound({ page, html }); };
+    api.sheet(course, page).then(show, () => show(null));
+    return () => { gone = true; };
+  }, [course, page]);
+
+  const html = found?.page === page ? found.html : "";
+  if (html === null) return <p role="alert">This page couldn't be shown.</p>;
+  return (
+    <div className="overflow-x-auto">
+      <div data-page="" role="document" aria-label={`Page ${page}`} className={`sheet mx-auto ${dark ? "sheet-dark" : ""}`} style={{ width: WIDTH, maxWidth: scale > 100 ? undefined : "100%", zoom: scale / 100 }} dangerouslySetInnerHTML={{ __html: html }} />
+    </div>
+  );
+}
+
 /** One page exactly as it is in the PDF, images included. */
-export default function PdfPage({ course, page, scale = 100, dark = false }: { course: number; page: number; scale?: number; dark?: boolean }) {
+function PdfPage({ course, page, scale = 100, dark = false }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [problem, setProblem] = useState(false);
   const [shape, setShape] = useState(1.4);
@@ -49,7 +77,7 @@ export default function PdfPage({ course, page, scale = 100, dark = false }: { c
 
 /** Switches between the page itself and an easier explanation of it. */
 export const SimplifyButton = ({ on, set }: { on: boolean; set: (on: boolean) => void }) => (
-  <button type="button" onClick={() => change("page", () => set(!on), on ? -24 : 24, 0)} className="min-h-9 rounded-md border border-edge px-4 font-medium text-ink">{on ? "Back to PDF" : "Simplify"}</button>
+  <button type="button" onClick={() => change("page", () => set(!on), on ? -24 : 24, 0)} className="min-h-9 rounded-md border border-edge px-4 font-medium text-ink">{on ? "Back to original" : "Simplify"}</button>
 );
 
 /** The pages of one chapter, to read again. */
@@ -67,7 +95,7 @@ export function Pages({ course, chapter, start = chapter.first_page }: { course:
         </nav>
         <SimplifyButton on={simple} set={setSimple} />
       </div>
-      {simple ? <SimplePage key={page} course={course} page={page} /> : <PdfPage course={course} page={page} />}
+      {simple ? <SimplePage key={page} course={course} page={page} /> : <BookPage course={course} page={page} />}
     </div>
   );
 }

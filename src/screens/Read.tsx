@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import type { Chapter, Course } from "../api";
 import { change } from "../motion";
 import { Button, Square } from "../ui";
-import PdfPage, { SimplifyButton } from "./PdfPage";
+import BookPage, { SimplifyButton } from "./BookPage";
 import SimplePage from "./SimplePage";
 
 const clamp = (n: number, low: number, high: number) => Math.round(Math.max(low, Math.min(high, n)));
@@ -27,7 +27,7 @@ export default function Read({ course, chapter, page, setPage, note, setNote, on
     const to = at + step;
     if (to > shown.last_page && !earlier) return onExplain();
     if (to < shown.first_page || to > shown.last_page) return;
-    // Every page starts with the PDF. The simple version is there when it's needed.
+    // Every page starts with the original. The simple version is there when it's needed.
     change("page", () => {
       setSimple(false);
       if (earlier) setEarlier({ ...earlier, page: to });
@@ -57,28 +57,30 @@ export default function Read({ course, chapter, page, setPage, note, setNote, on
             <h1 data-hero="" className="self-start text-[28px] leading-tight font-semibold tracking-[-0.015em]">{shown.title}</h1>
             <p data-in="" className="text-dim">Chapter {shown.n}{earlier ? ", already passed" : ""}</p>
           </div>
-          <div data-in="" className="sticky top-0 z-1 mx-auto flex w-full max-w-[640px] flex-wrap items-center justify-between gap-x-5 bg-paper py-1 text-dim">
-            <nav aria-label="Pages" className="flex items-center gap-4">
-              <Button look="plain" disabled={at === shown.first_page} onClick={() => turn(-1)}>Previous</Button>
-              <span>Page {at - shown.first_page + 1} of {shown.last_page - shown.first_page + 1}</span>
-              <Button look="plain" id="next-page" data-last={last ? "yes" : "no"} className="text-ink" disabled={last && !!earlier} onClick={() => turn(1)}>{last && !earlier ? "Explain it" : "Next"}</Button>
-            </nav>
-            <div className="flex items-center gap-4.5">
-              {!simple && (
-                <>
-                  <Button look="plain" aria-pressed={dark} onClick={() => setDark(!dark)}>Dark page</Button>
-                  <div role="group" aria-label="Zoom" className="flex items-center">
-                    <Button look="plain" className="w-8" aria-label="Zoom out" disabled={scale <= 80} onClick={() => setScale(scale - 20)}>−</Button>
-                    <span className="w-11 text-center">{scale}%</span>
-                    <Button look="plain" className="w-8" aria-label="Zoom in" disabled={scale >= 200} onClick={() => setScale(scale + 20)}>+</Button>
-                  </div>
-                </>
-              )}
-              <SimplifyButton on={simple} set={setSimple} />
+          <div data-in="" className="sticky top-0 z-1 w-full bg-paper py-1 text-dim">
+            <div className="mx-auto flex max-w-[640px] flex-wrap items-center justify-between gap-x-5">
+              <nav aria-label="Pages" className="flex items-center gap-4">
+                <Button look="plain" disabled={at === shown.first_page} onClick={() => turn(-1)}>Previous</Button>
+                <span>Page {at - shown.first_page + 1} of {shown.last_page - shown.first_page + 1}</span>
+                <Button look="plain" id="next-page" data-last={last ? "yes" : "no"} className="text-ink" disabled={last && !!earlier} onClick={() => turn(1)}>{last && !earlier ? "Explain it" : "Next"}</Button>
+              </nav>
+              <div className="flex items-center gap-4.5">
+                {!simple && (
+                  <>
+                    <Button look="plain" aria-pressed={dark} onClick={() => setDark(!dark)}>Dark page</Button>
+                    <div role="group" aria-label="Zoom" className="flex items-center">
+                      <Button look="plain" className="w-8" aria-label="Zoom out" disabled={scale <= 80} onClick={() => setScale(scale - 20)}>−</Button>
+                      <span className="w-11 text-center">{scale}%</span>
+                      <Button look="plain" className="w-8" aria-label="Zoom in" disabled={scale >= 200} onClick={() => setScale(scale + 20)}>+</Button>
+                    </div>
+                  </>
+                )}
+                <SimplifyButton on={simple} set={setSimple} />
+              </div>
             </div>
           </div>
           {earlier && <div className="mx-auto w-full max-w-[640px]"><Button look="link" onClick={() => change("page", () => { setSimple(false); setEarlier(undefined); }, 24, 0)}>Back to chapter {chapter.n}</Button></div>}
-          <div data-in="">{simple ? <SimplePage key={at} course={course.id} page={at} /> : <PdfPage course={course.id} page={at} scale={scale} dark={dark} />}</div>
+          <div data-in="">{simple ? <SimplePage key={at} course={course.id} page={at} /> : <BookPage course={course.id} page={at} scale={scale} dark={dark} />}</div>
         </article>
       </main>
       <aside data-in="" className="relative flex min-w-0 flex-col gap-2.5 border-l border-line px-7 py-12" style={{ flex: `1 1 ${width}px` }}>

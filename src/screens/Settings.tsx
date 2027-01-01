@@ -59,7 +59,7 @@ function Row({ course }: { course: Course }) {
       </div>
       {ask && (
         <div data-claim="" className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2">
-          <p className="w-full">{active ? "End it now? You can resume it later." : "Delete this course with its PDF, explanations, and notes? This can't be undone."}</p>
+          <p className="w-full">{active ? "End it now? You can resume it later." : "Delete this course with its file, explanations, and notes? This can't be undone."}</p>
           <Button onClick={act}>{active ? "End course" : "Delete course"}</Button>
           <Button look="link" onClick={() => setAsk(false)}>Keep it</Button>
         </div>

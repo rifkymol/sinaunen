@@ -5,7 +5,7 @@ import { longDay } from "../calendar";
 import { change, changeScreen, playResult, pulse } from "../motion";
 import { BigSquare, Button, capital, Header, Page, plural, word } from "../ui";
 import { Confetti } from "./Cheer";
-import { Pages } from "./PdfPage";
+import { Pages } from "./BookPage";
 
 /** The final exam: answer, see the score, read the weak chapters again, or finish the course. */
 export default function Exam({ id }: { id: number }) {

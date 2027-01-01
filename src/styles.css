@@ -53,3 +53,83 @@ textarea:focus-visible {
 .strike-big {
   background: linear-gradient(currentColor, currentColor) 0 58% / 100% 4px no-repeat;
 }
+
+/* A page made from a Word or Markdown file, set like a printed page. */
+.sheet {
+  min-height: 828px;
+  padding: 56px clamp(24px, 8%, 64px);
+  background: #fff;
+  color: #1a1a1a;
+  font: 16px/1.62 Georgia, "Times New Roman", serif;
+  overflow-wrap: anywhere;
+}
+.sheet-dark {
+  background: #1e1e1e;
+  color: #e6e6e6;
+}
+.sheet > * + * {
+  margin-top: 16px;
+}
+.sheet :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 700;
+  line-height: 1.25;
+}
+.sheet h1 {
+  font-size: 27px;
+}
+.sheet h2 {
+  font-size: 22px;
+}
+.sheet h3 {
+  font-size: 18px;
+}
+.sheet > * + :is(h1, h2, h3) {
+  margin-top: 28px;
+}
+.sheet :is(ul, ol) {
+  padding-left: 26px;
+  list-style: disc;
+}
+.sheet ol {
+  list-style: decimal;
+}
+.sheet li + li,
+.sheet ul + ul,
+.sheet ol + ol {
+  margin-top: 6px;
+}
+.sheet blockquote {
+  padding-left: 18px;
+  border-left: 3px solid #b9b9b9;
+}
+.sheet :is(code, pre) {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 14px;
+}
+.sheet pre {
+  padding: 14px 16px;
+  border-radius: 6px;
+  background: rgb(128 128 128 / 0.13);
+  white-space: pre-wrap;
+}
+.sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.sheet :is(th, td) {
+  padding: 7px 10px;
+  border: 1px solid rgb(128 128 128 / 0.5);
+  text-align: left;
+  vertical-align: top;
+}
+.sheet img {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+  background: #fff;
+}
+.sheet hr {
+  border-color: rgb(128 128 128 / 0.5);
+}

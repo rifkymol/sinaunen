@@ -24,6 +24,8 @@ The choices that shape Sinaunen, and why. When one changes, we update it here.
 
 **Chapters passed early turn their own day green.** If you pass three chapters today, the next two days are already done.
 
+**Word and Markdown files get our own pages.** Copying Word's exact layout is hard and often looks wrong. So we keep what matters for reading: headings, lists, tables, and pictures. Equations and charts from Word are lost, so the app says so and suggests a PDF.
+
 **The original page first, Simplify when you need it.** An AI explanation can leave something out or get it wrong. So the book stays the source, and the simple version is a helper for a hard page.
 
 **The exam asks new questions.** Everyone who reaches it has already explained every idea. So the exam puts those ideas into new situations instead of asking for the same explanation again.

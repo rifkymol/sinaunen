@@ -17,6 +17,7 @@ Follow [Run it](README.md#run-it) in the README. To keep test data away from you
 | `src/screens/` | One file for each screen (React) |
 | `src/motion.ts` | All animations |
 | `src/calendar.ts` | The progress squares |
+| `src/document.ts` | Turning Word and Markdown files into pages |
 | `src-tauri/src/rules.rs` | When a chapter is passed |
 | `src-tauri/src/exam.rs` | The final exam |
 | `src-tauri/src/simplify.rs` | The easier explanation of a page |
@@ -35,4 +36,4 @@ cargo clippy --all-targets
 cargo test
 ```
 
-If you changed a prompt, try it with a real PDF. Write in the pull request which AI you used and what it answered.
+If you changed a prompt, try it with a real file. Write in the pull request which AI you used and what it answered.

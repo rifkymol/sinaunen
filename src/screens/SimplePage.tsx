@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { aiTitle, api, toFail, type Fail, type Simple } from "../api";
 import { useApp } from "../app-context";
 import { change } from "../motion";
+import { sheetPicture } from "../document";
 import { pagePicture } from "../pdf";
 import { Button, capital } from "../ui";
 
@@ -11,7 +12,8 @@ function write(course: number, page: number) {
   const key = `${course} ${page}`;
   const running = writing.get(key);
   if (running) return running;
-  const next = pagePicture(course, page).then((image) => api.simplifyPage(course, page, image)).finally(() => writing.delete(key));
+  const picture = api.sheet(course, page).then((html) => (html === null ? pagePicture(course, page) : sheetPicture(html)));
+  const next = picture.then((image) => api.simplifyPage(course, page, image)).finally(() => writing.delete(key));
   writing.set(key, next);
   return next;
 }
@@ -41,7 +43,7 @@ export default function SimplePage({ course, page }: { course: number; page: num
   return (
     <section aria-label="Simplified page" aria-live="polite" className="mx-auto min-h-[560px] w-full max-w-[640px] pt-3.5">
       {busy ? (
-        <p data-page="" className="text-[17px] text-dim">Simplifying this page{data.ai ? ` with ${aiTitle(data.ai)}` : ""}. You can keep reading the PDF while you wait.</p>
+        <p data-page="" className="text-[17px] text-dim">Simplifying this page{data.ai ? ` with ${aiTitle(data.ai)}` : ""}. You can keep reading the original while you wait.</p>
       ) : fail ? (
         <div data-page="" className="flex flex-col items-start gap-4">
           <p className="text-[17px]">{fail.message}</p>
@@ -57,7 +59,7 @@ export default function SimplePage({ course, page }: { course: number; page: num
           {simple.steps.length > 0 && <Steps steps={simple.steps} />}
           {simple.chart.bars.length > 0 && <Chart chart={simple.chart} />}
           <div className="text-[13px] leading-[1.55] text-dim">
-            <p>Made by {simple.by_ai} from this page. Your explanation is checked against the PDF.</p>
+            <p>Made by {simple.by_ai} from this page. Your explanation is checked against the original.</p>
             <Button look="link" onClick={retry}>Explain it another way</Button>
           </div>
         </div>

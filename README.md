@@ -3,7 +3,7 @@
 [![CI](https://github.com/rifkymol/sinaunen/actions/workflows/ci.yml/badge.svg)](https://github.com/rifkymol/sinaunen/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A desktop app that helps you finish the book you keep meaning to study. Add a PDF, read one chapter a day, and explain each chapter back in your own words. The next chapter opens when your explanation covers the key ideas.
+A desktop app that helps you finish the book you keep meaning to study. Add a PDF, Word, or Markdown file, read one chapter a day, and explain each chapter back in your own words. The next chapter opens when your explanation covers the key ideas.
 
 *Sinaunen* is Javanese for "learn it!"
 
@@ -11,7 +11,7 @@ A desktop app that helps you finish the book you keep meaning to study. Add a PD
 
 ## How it works
 
-1. **Add a PDF.** AI splits it into chapters that fit the time you have each day.
+1. **Add a PDF, Word, or Markdown file.** AI splits it into chapters that fit the time you have each day.
 2. **Read today's chapter.** You see the real pages, images included. If a page is hard, press Simplify for an easier explanation. Later chapters stay locked, so there is only one thing to do.
 3. **Explain it back.** Write it as if you were teaching a friend, in any language. This is the Feynman technique, a kind of [learning by teaching](https://en.wikipedia.org/wiki/Learning_by_teaching).
 4. **See what's missing.** AI compares your text with the chapter's key ideas. It asks questions about the gaps instead of giving you the answer.
@@ -37,7 +37,7 @@ There is no installer yet. For now you run it from the source code.
 Not done yet:
 
 - [ ] Show how much of your AI plan is left
-- [ ] Word and Markdown files, and scanned PDFs
+- [ ] Scanned PDFs
 - [ ] Find good learning material with AI
 - [ ] Explain by voice
 
@@ -62,7 +62,7 @@ The first start takes a few minutes, because Rust builds everything once.
 
 - Courses, explanations, and notes stay in one folder on your computer. There is no account and no server.
 - Sinaunen runs the Claude Code or Codex that is already on your computer, so it uses your own plan and its limits. It never reads your password or sign-in.
-- The text of your PDF and your explanations are sent to the AI you choose. Don't add material that you aren't allowed to share with it.
+- The text of your file, a picture of a page when you simplify it, and your explanations are sent to the AI you choose. Don't add material that you aren't allowed to share with it.
 - AI can be wrong. If it missed something you did explain, press **I did explain this**, point at the sentence, and it looks again.
 
 Sinaunen is an independent project. It is not made or endorsed by Anthropic or OpenAI.

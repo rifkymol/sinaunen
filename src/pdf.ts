@@ -13,7 +13,7 @@ let open: { course: number; pdf: Promise<Pdf> } | null = null;
 export function openPdf(course: number): Promise<Pdf> {
   if (open?.course === course) return open.pdf;
   open?.pdf.then((old) => old.loadingTask.destroy()).catch(() => {});
-  const pdf = api.readPdf(course).then(
+  const pdf = api.readFile(course).then(
     (bytes) =>
       pdfjs.getDocument({
         data: new Uint8Array(bytes),
