@@ -52,7 +52,7 @@ export default function AiPicker({ ai, onPick }: { ai: Ai | null; onPick: (ai: A
         <div className="text-dim">
           {help.map((f) => (
             <p key={f.name}>
-              {f.installed ? <>To use {aiTitle(f)}, run <code className="text-ink">{SIGN_IN[f.name]}</code> in a terminal.</> : <>Get {aiTitle(f)} at {INSTALL[f.name]}.</>}
+              {f.installed ? <>To use the {aiTitle(f)} CLI, run <code className="text-ink">{SIGN_IN[f.name]}</code> in a terminal.</> : <>Get the {aiTitle(f)} CLI at {INSTALL[f.name]}.</>}
             </p>
           ))}
           <Button look="link" onClick={look}>Look again</Button>

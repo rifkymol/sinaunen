@@ -6,7 +6,7 @@ Sinaunen is a [Tauri](https://tauri.app) app. React draws the screens, and Rust 
 flowchart LR
   screens["Screens (React)"] -- commands --> core["Core (Rust)"]
   core --> db[("SQLite + your files")]
-  core -- "runs, one question at a time" --> ai["Claude Code or Codex"]
+  core -- "runs, one question at a time" --> ai["Claude Code CLI or Codex CLI"]
   screens -- "PDF.js" --> pages["PDF pages and their text"]
 ```
 

@@ -40,7 +40,7 @@ function Limits({ name, exact }: { name: Name; exact?: boolean }) {
   // Bars grow when they appear, and again when new numbers arrive.
   useEffect(() => fillBars(), [name, u.readAt]);
   if (!u.limits.length) {
-    return <p className="text-dim">{!u.readAt || u.reading ? "Checking." : u.problem === "missing" ? `${aiTitle({ name })} isn't installed on this computer.` : `${aiTitle({ name })} didn't say how much is left. It may need an update, or you may need to sign in.`}</p>;
+    return <p className="text-dim">{!u.readAt || u.reading ? "Checking." : u.problem === "missing" ? `The ${aiTitle({ name })} CLI isn't installed on this computer.` : `${aiTitle({ name })} didn't say how much is left. It may need an update, or you may need to sign in.`}</p>;
   }
   return (
     <div className="flex flex-col gap-3.5">

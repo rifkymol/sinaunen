@@ -48,7 +48,7 @@ You need:
 
 - [Node.js](https://nodejs.org) 22.13 or newer
 - [Rust](https://rustup.rs) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system
-- [Claude Code](https://code.claude.com) or [Codex](https://developers.openai.com/codex), installed and signed in
+- The [Claude Code CLI](https://code.claude.com) or the [Codex CLI](https://developers.openai.com/codex), installed and signed in. You only need one, and you don't need the desktop app.
 
 ```sh
 git clone https://github.com/rifkymol/sinaunen.git
@@ -62,7 +62,7 @@ The first start takes a few minutes, because Rust builds everything once.
 ## Your data and your AI
 
 - Courses, explanations, and notes stay in one folder on your computer. There is no account and no server.
-- Sinaunen runs the Claude Code or Codex that is already on your computer, so it uses your own plan and its limits. It never reads your password or sign-in.
+- Sinaunen runs the Claude Code CLI or Codex CLI that is already on your computer, so it uses your own plan and its limits. It never reads your password or sign-in.
 - The text of your file, a picture of a page when you simplify it, and your explanations are sent to the AI you choose. Don't add material that you aren't allowed to share with it.
 - AI can be wrong. If it missed something you did explain, press **I did explain this**, point at the sentence, and it looks again.
 

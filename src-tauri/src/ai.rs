@@ -196,7 +196,7 @@ pub fn ask_about<T: DeserializeOwned>(
     if !ai.valid() {
         return Err(Fail::new("other", "Choose an AI in Settings first."));
     }
-    let mut cmd = command(&ai.name).ok_or_else(|| Fail::new("missing", format!("{} isn't installed on this computer.", ai.title())))?;
+    let mut cmd = command(&ai.name).ok_or_else(|| Fail::new("missing", format!("The {} CLI isn't installed on this computer.", ai.title())))?;
     let dir = tempfile::Builder::new().prefix("sinaunen-").tempdir()?;
     cmd.current_dir(dir.path());
     let schema: Value = serde_json::from_str(schema)?;

@@ -9,7 +9,7 @@ An early version of Sinaunen. It is tested on Windows. On macOS and Linux it ins
 | Ubuntu or Debian | `.deb` |
 | Other Linux | `.AppImage` |
 
-You also need [Claude Code](https://code.claude.com) or [Codex](https://developers.openai.com/codex), installed and signed in with your own plan.
+You also need the [Claude Code CLI](https://code.claude.com) or the [Codex CLI](https://developers.openai.com/codex), installed and signed in with your own plan. You only need one, and you don't need the desktop app.
 
 ## The first time you open it
 

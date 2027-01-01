@@ -144,7 +144,7 @@ pub fn read(name: &str) -> Result<Vec<Limit>, Fail> {
     if !ai.valid() {
         return Err(Fail::new("other", "Unknown AI"));
     }
-    let mut cmd = command(name).ok_or_else(|| Fail::new("missing", format!("{} isn't installed on this computer.", ai.title())))?;
+    let mut cmd = command(name).ok_or_else(|| Fail::new("missing", format!("The {} CLI isn't installed on this computer.", ai.title())))?;
     let found = if name == "claude" {
         cmd.args([
             "-p",
