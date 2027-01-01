@@ -41,6 +41,7 @@ function PdfPage({ course, page, scale = 100, dark = false }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [problem, setProblem] = useState(false);
   const [shape, setShape] = useState(1.4);
+  const [drawn, setDrawn] = useState(false);
   const width = (WIDTH * scale) / 100;
 
   useEffect(() => {
@@ -55,6 +56,7 @@ function PdfPage({ course, page, scale = 100, dark = false }: Props) {
       canvas.current.height = Math.floor(viewport.height);
       task = p.render({ canvas: canvas.current, viewport });
       await task.promise;
+      if (!gone) setDrawn(true);
     };
     setProblem(false);
     openPdf(course).then(draw).catch((e: unknown) => {
@@ -69,7 +71,7 @@ function PdfPage({ course, page, scale = 100, dark = false }: Props) {
   if (problem) return <p role="alert">This page couldn't be shown.</p>;
   return (
     <div className="overflow-x-auto">
-      <canvas ref={canvas} data-page="" role="img" aria-label={`Page ${page} of the PDF`} className="mx-auto block bg-white"
+      <canvas ref={canvas} data-page="" role="img" aria-label={`Page ${page} of the PDF`} aria-busy={!drawn} className={`mx-auto block bg-white ${drawn ? "" : "wait-page"}`}
         style={{ width, height: width * shape, filter: dark ? "invert(0.9) hue-rotate(180deg)" : undefined }} />
     </div>
   );

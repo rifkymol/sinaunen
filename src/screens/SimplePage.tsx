@@ -5,6 +5,7 @@ import { change } from "../motion";
 import { sheetPicture } from "../document";
 import { pagePicture } from "../pdf";
 import { Button, capital } from "../ui";
+import { Loading } from "../waiting";
 
 // Pages being written now. Leaving a page doesn't stop it, and coming back doesn't ask for it twice.
 const writing = new Map<string, Promise<Simple>>();
@@ -43,7 +44,7 @@ export default function SimplePage({ course, page }: { course: number; page: num
   return (
     <section aria-label="Simplified page" aria-live="polite" className="mx-auto min-h-[560px] w-full max-w-[640px] pt-3.5">
       {busy ? (
-        <p data-page="" className="text-[17px] text-dim">Simplifying this page{data.ai ? ` with ${aiTitle(data.ai)}` : ""}. You can keep reading the original while you wait.</p>
+        <div data-page="" className="flex min-h-[420px] flex-col items-center justify-center gap-5 text-center"><Loading /><p className="max-w-[420px] text-[17px] text-dim">Simplifying this page{data.ai ? ` with ${aiTitle(data.ai)}` : ""}. You can keep reading the original while you wait.</p></div>
       ) : fail ? (
         <div data-page="" className="flex flex-col items-start gap-4">
           <p className="text-[17px]">{fail.message}</p>

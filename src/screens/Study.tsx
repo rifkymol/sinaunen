@@ -92,7 +92,7 @@ export default function Study({ id }: { id: number }) {
         <Explain title={chapter.title} text={text} attempt={attempt} onCheck={() => void check()} setText={(t) => { setText(t); api.saveDraft(id, t); }} />
       )}
       {step === "result" && (
-        <Result chapter={chapter} text={text} attempt={attempt} fail={fail} checking={checking} setAttempt={setAttempt} onCheck={() => void check()}
+        <Result chapter={chapter} text={text} attempt={attempt} fail={fail} setAttempt={setAttempt} onCheck={() => void check()}
           isLast={chapter.n === course.chapters.length} onRewrite={() => show("explain")} onDone={(then) => void celebrate(then)}
           onRead={(p) => changeScreen(() => { setPage(p); setStep("read"); })} />
       )}

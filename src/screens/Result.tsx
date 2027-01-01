@@ -1,26 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { aiTitle, api, toFail, type Attempt, type Chapter, type Fail, type Status, type Verdict } from "../api";
 import { useApp } from "../app-context";
-import { change, playResult, pulse } from "../motion";
+import { change, playResult } from "../motion";
 import { lowest, resetsOn, useUsage } from "../usage";
 import { BigSquare, Button, capital, Page, plural, Problem, Square, Title, word } from "../ui";
+import { ReadingLines, Spinner } from "../waiting";
 
 export const needsWork = (v: Verdict) => v.status === "wrong" || (v.required && v.status !== "covered");
 const KIND: Record<Status, string> = { wrong: "Doesn't match the chapter", partial: "Almost there", missing: "Not explained yet", covered: "" };
 
 type Props = {
-  chapter: Chapter; text: string; attempt?: Attempt; fail?: Fail; checking: boolean; isLast: boolean; setAttempt: (a: Attempt) => void;
+  chapter: Chapter; text: string; attempt?: Attempt; fail?: Fail; isLast: boolean; setAttempt: (a: Attempt) => void;
   onCheck: () => void; onRewrite: () => void; onRead: (page: number) => void; onDone: (then: "next" | "finish") => void;
 };
 
-export default function Result({ chapter, text, attempt, fail, checking, isLast, setAttempt, onCheck, onRewrite, onRead, onDone }: Props) {
+export default function Result({ chapter, text, attempt, fail, isLast, setAttempt, onCheck, onRewrite, onRead, onDone }: Props) {
   const { data } = useApp();
   const ai = data.ai ? aiTitle(data.ai) : "Your AI";
   const first = useRef(attempt?.id);
   // Only said when the numbers agree that the limit is used up.
   const usage = useUsage(), low = data.ai ? lowest(usage[data.ai.name].limits, data.ai.model) : undefined;
   const again = low?.left === 0 && low.resets_at ? `It resets ${resetsOn(low).includes(",") ? "on" : "at"} ${resetsOn(low)}. ` : "";
-  useEffect(() => (checking ? pulse() : undefined), [checking]);
   // A fresh result fills in square by square. One that was already there just appears.
   useEffect(() => { if (attempt && attempt.id !== first.current) playResult(); }, [attempt?.id, attempt?.outcome]);
 
@@ -39,7 +39,7 @@ export default function Result({ chapter, text, attempt, fail, checking, isLast,
     <Page width="max-w-[700px]" className="gap-8 pt-14">
       <section aria-live="polite" className="flex flex-col items-start gap-3.5">
         <p data-hero="" className="text-dim">{chapter.title}</p>
-        {!fail && <div aria-hidden="true" className="flex gap-1.5">{attempt ? attempt.results.map((v) => <BigSquare key={v.id} status={v.status} />) : [1, 2, 3, 4, 5].map((n) => <BigSquare key={n} status="waiting" />)}</div>}
+        {!fail && <div aria-hidden="true" className="flex min-h-[29px] items-center gap-1.5">{attempt ? attempt.results.map((v) => <BigSquare key={v.id} status={v.status} />) : <ReadingLines />}</div>}
         <div data-late=""><Title>{title}</Title></div>
         <p data-late="" className="-mt-2 text-dim">{meta}</p>
         {fail && (
@@ -117,7 +117,7 @@ function Weak({ verdict: v, attempt, text, setAttempt, onRead }: { verdict: Verd
             <Button look="link" className="self-start" onClick={() => setState("closed")}>Never mind</Button>
           </div>
         )}
-        {note && state !== "picking" && <span role="status">{note}</span>}
+        {note && state !== "picking" && <span role="status" className="flex items-center gap-2.5">{state === "looking" && <Spinner />}{note}</span>}
       </div>
     </div>
   );
@@ -126,7 +126,12 @@ function Weak({ verdict: v, attempt, text, setAttempt, onRead }: { verdict: Verd
 function FollowUp({ attempt, setAttempt, onRewrite }: { attempt: Attempt; setAttempt: (a: Attempt) => void; onRewrite: () => void }) {
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
-  const send = () => void api.answer(attempt.id, text).then(setAttempt, (e) => setNote(toFail(e).message));
+  const [sending, setSending] = useState(false);
+  const send = () => {
+    setSending(true);
+    setNote("");
+    void api.answer(attempt.id, text).then(setAttempt, (e) => setNote(toFail(e).message)).finally(() => setSending(false));
+  };
   return (
     <section data-late="" className="flex flex-col gap-3.5">
       <h2 id="ask" className="text-xl leading-snug font-medium text-pretty">{attempt.follow_up}</h2>
@@ -134,7 +139,8 @@ function FollowUp({ attempt, setAttempt, onRewrite }: { attempt: Attempt; setAtt
         className="min-h-38 w-full resize-none rounded-md border border-edge px-5 py-4.5 text-[17px] leading-[1.7] placeholder:text-dim" />
       <Problem>{note}</Problem>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
-        <Button disabled={!text.trim()} onClick={send}>Send answer</Button>
+        <Button disabled={sending || !text.trim()} onClick={send}>Send answer</Button>
+        {sending && <span role="status" className="wait-late flex items-center gap-2.5 text-dim"><Spinner />Sending your answer</span>}
         <Button look="link" onClick={onRewrite}>Rewrite my explanation instead</Button>
       </div>
     </section>

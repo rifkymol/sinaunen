@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { api, toFail } from "../api";
 import { useApp } from "../app-context";
 import { readDocument } from "../document";
+import { changeScreen } from "../motion";
 import type { Sheet } from "../paginate";
-import { openPdf, readPages } from "../pdf";
+import { forgetPdf, openPdf, readPages } from "../pdf";
 import { Button, Header, Page, plural, Problem, Title } from "../ui";
+import { Loading, ReadingPages, Splitting } from "../waiting";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -19,15 +21,19 @@ export default function NewCourse() {
   const [file, setFile] = useState<{ id: number; name: string; pages: number; sheets: Sheet[]; notes: string[] }>();
   const [minutes, setMinutes] = useState(45);
   const [days, setDays] = useState([1, 2, 3, 4, 5, 6, 7]);
-  const [busy, setBusy] = useState("");
+  const [opening, setOpening] = useState(false);
+  // While a plan is made: how many pages are read, then "splitting".
+  const [making, setMaking] = useState<number | "splitting">();
+  const stopped = useRef(false);
   const [problem, setProblem] = useState("");
   const [over, setOver] = useState(false);
 
   const add = async (path: string) => {
     setProblem("");
-    setBusy("Opening");
+    setOpening(true);
     try {
       const [id, name, kind] = await api.importFile(path);
+      forgetPdf();
       if (kind === "pdf") setFile({ id, name, pages: (await openPdf(id)).numPages, sheets: [], notes: [] });
       else {
         const { sheets, notes } = await readDocument(id, kind, path);
@@ -37,7 +43,7 @@ export default function NewCourse() {
     } catch (e) {
       setProblem(toFail(e).message);
     }
-    setBusy("");
+    setOpening(false);
   };
   const choose = async () => {
     const path = await open({ multiple: false, filters: [{ name: "PDF, Word, or Markdown", extensions: ["pdf", "docx", "md", "markdown"] }] });
@@ -45,22 +51,37 @@ export default function NewCourse() {
   };
   const plan = async () => {
     if (!file) return;
-    setProblem("");
-    setBusy("Reading the pages");
+    stopped.current = false;
+    changeScreen(() => {
+      setProblem("");
+      setMaking(file.sheets.length ? "splitting" : 0);
+    });
     try {
-      const pages = file.sheets.length ? file.sheets.map((s) => s.text) : await readPages(await openPdf(file.id));
-      setBusy("Splitting it into chapters. A long book can take a few minutes.");
+      const pages = file.sheets.length ? file.sheets.map((s) => s.text) : await readPages(await openPdf(file.id), (done) => {
+        if (!stopped.current) setMaking(done);
+        return !stopped.current;
+      });
+      if (stopped.current) return;
+      setMaking("splitting");
       await api.makePlan(file.id, pages, file.sheets.map((s) => s.html), minutes, days);
       await go({ at: "review", course: file.id });
     } catch (e) {
       const fail = toFail(e);
-      if (fail.kind !== "cancelled") setProblem(fail.message);
-      setBusy("");
+      changeScreen(() => {
+        if (fail.kind !== "cancelled") setProblem(fail.message);
+        setMaking(undefined);
+      });
     }
+  };
+  // Reading stops here at once. Splitting stops when the AI program has ended.
+  const stop = () => {
+    if (making === "splitting") return void api.stop();
+    stopped.current = true;
+    changeScreen(() => setMaking(undefined));
   };
 
   const drop = useRef(add);
-  drop.current = busy || file ? async () => {} : add;
+  drop.current = opening || file ? async () => {} : add;
   useEffect(() => {
     const stop = getCurrentWebview().onDragDropEvent(({ payload }) => {
       setOver(payload.type === "enter" || payload.type === "over");
@@ -69,9 +90,22 @@ export default function NewCourse() {
     return () => void stop.then((f) => f());
   }, []);
 
+  if (file && making !== undefined) {
+    const splitting = making === "splitting";
+    return (
+      <Page width="max-w-[640px]" className="items-center justify-center gap-6 pt-14 text-center">
+        {splitting ? <Splitting /> : <ReadingPages done={making} total={file.pages} />}
+        <div className="flex flex-col gap-2">
+          <div role="status"><Title>{splitting ? "Splitting it into chapters" : "Reading your file"}</Title></div>
+          <p className="text-dim">{splitting ? "Looking for good places to stop each day. A long book can take a few minutes." : `Page ${Math.max(1, making)} of ${file.pages}`}</p>
+        </div>
+        <Button look="link" onClick={stop}>Stop</Button>
+      </Page>
+    );
+  }
   return (
     <>
-      <Header><Button look="plain" disabled={!!busy} onClick={() => void go({ at: "home" })}>Back</Button></Header>
+      <Header><Button look="plain" disabled={opening} onClick={() => void go({ at: "home" })}>Back</Button></Header>
       <Page width="max-w-[560px]" className="gap-8 pt-18">
         <Title>Add material</Title>
         {file ? (
@@ -81,12 +115,16 @@ export default function NewCourse() {
               <div className="text-dim">{plural(file.pages, "page")}</div>
               {file.notes.map((n) => <p key={n} className="mt-2">{n}</p>)}
             </div>
-            {!busy && <Button look="link" onClick={() => setFile(undefined)}>Use another file</Button>}
+            <Button look="link" onClick={() => setFile(undefined)}>Use another file</Button>
           </div>
         ) : (
           <div className={`flex min-h-38 flex-col items-center justify-center gap-1 rounded-md border border-dashed p-6 text-center ${over ? "border-ink" : "border-edge"}`}>
-            <span>{busy || "Drop a PDF, Word, or Markdown file here"}</span>
-            {!busy && <Button look="link" onClick={() => void choose()}>Choose a file</Button>}
+            {opening ? <><Loading /><span role="status" className="mt-3">Opening your file</span></> : (
+              <>
+                <span>Drop a PDF, Word, or Markdown file here</span>
+                <Button look="link" onClick={() => void choose()}>Choose a file</Button>
+              </>
+            )}
           </div>
         )}
         <div role="group" aria-label="Minutes per day" className="flex flex-col gap-2.5">
@@ -100,11 +138,7 @@ export default function NewCourse() {
           </div>
         </div>
         <Problem>{problem}</Problem>
-        {file && (busy ? (
-          <div className="flex flex-wrap items-center gap-x-6"><p role="status">{busy}</p><Button look="link" onClick={() => void api.stop()}>Stop</Button></div>
-        ) : (
-          <div><Button disabled={!days.length} onClick={() => void plan()}>Make a plan</Button></div>
-        ))}
+        {file && <div><Button disabled={!days.length} onClick={() => void plan()}>Make a plan</Button></div>}
       </Page>
     </>
   );

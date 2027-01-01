@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { aiTitle, type Ai, type Limit } from "../api";
 import { fillBars } from "../motion";
 import { RefreshButton } from "../ui";
+import { Spinner } from "../waiting";
 import { ago, isLow, lowest, readUsage, resetsIn, resetsOn, useUsage, windowName, type Name } from "../usage";
 
 const Left = ({ limit }: { limit: Limit }) => <span className={`font-semibold tabular-nums ${isLow(limit) ? "text-again" : "text-ink"}`}>{limit.left}%</span>;
@@ -11,7 +12,7 @@ export const Refresh = ({ name }: { name: Name }) => <RefreshButton busy={useUsa
 /** The short version on the bottom line: "Codex 87% week". Only for the AI in use. */
 export function UsageLine({ ai }: { ai: Ai }) {
   const u = useUsage()[ai.name], low = lowest(u.limits, ai.model);
-  return <>Remaining <span className="ml-3">{aiTitle(ai)} {low ? <><Left limit={low} /> {windowName(low).toLowerCase()}</> : u.readAt ? "unavailable" : "checking"}</span></>;
+  return <>Remaining <span className="ml-3 inline-flex items-center gap-1.5">{aiTitle(ai)} {low ? <><Left limit={low} /> {windowName(low).toLowerCase()}</> : u.readAt ? "unavailable" : <><Spinner className="size-3!" />checking</>}</span></>;
 }
 
 function Limits({ name, exact }: { name: Name; exact?: boolean }) {
@@ -19,7 +20,7 @@ function Limits({ name, exact }: { name: Name; exact?: boolean }) {
   // Bars grow when they appear, and again when new numbers arrive.
   useEffect(() => fillBars(), [name, u.readAt]);
   if (!u.limits.length) {
-    return <p className="text-dim">{!u.readAt || u.reading ? "Checking." : u.problem === "missing" ? `The ${aiTitle({ name })} CLI isn't installed on this computer.` : `${aiTitle({ name })} didn't say how much is left. It may need an update, or you may need to sign in.`}</p>;
+    return <p className="flex items-center gap-2.5 text-dim">{!u.readAt || u.reading ? <><Spinner />Checking</> : u.problem === "missing" ? `The ${aiTitle({ name })} CLI isn't installed on this computer.` : `${aiTitle({ name })} didn't say how much is left. It may need an update, or you may need to sign in.`}</p>;
   }
   return (
     <div className="flex flex-col gap-3.5">

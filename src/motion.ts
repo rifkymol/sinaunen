@@ -99,7 +99,7 @@ export function playCheer() {
   rise(part("go"), 0, 0, 420, 2500);
 }
 
-/** Squares breathe while the AI is checking. Returns a function that stops them. */
+/** Squares breathe while the AI writes or checks an exam. Returns a function that stops them. */
 export function pulse(): () => void {
   if (still()) return () => {};
   const running = all("mark").map((e, i) =>

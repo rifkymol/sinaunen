@@ -133,3 +133,177 @@ textarea:focus-visible {
 .sheet hr {
   border-color: rgb(128 128 128 / 0.5);
 }
+
+/* Waiting. Without movement these still show a calm, finished picture. */
+.wait-squares {
+  display: inline-grid;
+  flex: none;
+  grid-template-columns: repeat(2, 14px);
+  gap: 4px;
+}
+.wait-squares i {
+  height: 14px;
+  border-radius: 3px;
+  background: var(--color-edge);
+}
+.wait-lines {
+  display: grid;
+  width: 150px;
+  gap: 7px;
+}
+.wait-lines i {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-line);
+}
+.wait-lines i::after {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--color-ink);
+  content: "";
+  transform-origin: 0 0;
+}
+.wait-pages {
+  display: flex;
+  height: 64px;
+  justify-content: center;
+  gap: 4px;
+}
+.wait-pages i {
+  position: relative;
+  width: 15px;
+  height: 21px;
+  border-radius: 2px;
+  background: #3a3a3a;
+  transition: background 0.3s;
+}
+.wait-pages .read {
+  background: #d6d6d6;
+}
+.wait-pages .read::after {
+  position: absolute;
+  inset: 5px 3px auto;
+  height: 7px;
+  background: repeating-linear-gradient(#8a8a8a 0 1px, transparent 1px 3px);
+  content: "";
+}
+.wait-split > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  transform: translateX(calc((var(--i) - 2) * 18px));
+}
+.wait-split p {
+  display: flex;
+  gap: 4px;
+}
+.wait-split b {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px var(--color-edge);
+}
+@media (max-width: 620px) {
+  .wait-pages {
+    zoom: 0.7;
+  }
+}
+/* A PDF page that isn't drawn yet. */
+.wait-page {
+  opacity: 0.2;
+}
+/* Only shown when a wait turns out not to be instant. */
+.wait-late {
+  animation: wait-show 0.15s 0.25s backwards;
+}
+@keyframes wait-show {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wait-squares i {
+    animation: wait-square 1.2s calc(var(--i) * 0.15s) infinite ease-in-out;
+  }
+  .wait-lines i::after {
+    animation: wait-line 2.4s calc(var(--i) * 0.35s) infinite backwards;
+  }
+  .wait-split > div {
+    animation: wait-part 4.4s infinite cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  .wait-split b {
+    animation: wait-day 4.4s calc(var(--i) * 90ms) infinite backwards;
+  }
+  .wait-page {
+    animation: wait-glow 1.2s infinite alternate ease-in-out;
+  }
+}
+@keyframes wait-square {
+  0%,
+  60%,
+  100% {
+    background: var(--color-line);
+  }
+  25% {
+    background: var(--color-ink);
+  }
+}
+@keyframes wait-line {
+  0% {
+    transform: scaleX(0);
+  }
+  30%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes wait-part {
+  0%,
+  14%,
+  100% {
+    transform: none;
+  }
+  42%,
+  84% {
+    transform: translateX(calc((var(--i) - 2) * 18px));
+  }
+}
+@keyframes wait-day {
+  0%,
+  44% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.4);
+  }
+  54% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  60%,
+  82% {
+    opacity: 1;
+    transform: none;
+  }
+  92%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes wait-glow {
+  from {
+    opacity: 0.12;
+  }
+  to {
+    opacity: 0.35;
+  }
+}

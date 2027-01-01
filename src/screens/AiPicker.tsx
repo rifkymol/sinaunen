@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { aiTitle, type Ai, type Found } from "../api";
 import { choose, current, effortTitle, findAi, readModels, useModels } from "../models";
 import { Button, RefreshButton } from "../ui";
+import { Spinner } from "../waiting";
 
 type Pick = (ai: Ai) => void;
 const NAMES: Ai["name"][] = ["codex", "claude"];
@@ -19,7 +20,7 @@ function ModelList({ name, ai, onPick }: { name: Ai["name"]; ai: Ai; onPick: Pic
   const { list, reading, failed } = useModels()[name];
   useEffect(() => readModels(name), [name]);
   const used = name === ai.name ? current(ai, list) : undefined;
-  if (!list.length) return <p role="status" className="px-3 py-3 text-dim">{failed && !reading ? `${aiTitle({ name })} didn't say which models it has. It may need an update.` : "Looking for models."}</p>;
+  if (!list.length) return <p role="status" className="flex items-center gap-2.5 px-3 py-3 text-dim">{failed && !reading ? `${aiTitle({ name })} didn't say which models it has. It may need an update.` : <><Spinner />Looking for models</>}</p>;
   return list.map((m) => (
     <button key={m.id} type="button" aria-pressed={m === used} className={`flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-left ${m === used ? "bg-[#333]" : "hover:bg-pick"}`} onClick={() => onPick(choose(name, m, ai.effort))}>
       <span className="font-medium">{m.name}</span>
@@ -72,7 +73,7 @@ export function ModelPanel({ ai, onPick }: { ai: Ai; onPick: Pick }) {
           {NAMES.map((name) => <button key={name} type="button" aria-pressed={name === peek} className={`min-h-10 rounded-md px-2.5 text-left ${name === peek ? "bg-pick font-medium" : "text-dim hover:text-ink"}`} onClick={() => setPeek(name)}>{aiTitle({ name })}</button>)}
         </div>
         <div className="h-[264px] min-w-0 flex-1 overflow-y-auto p-2">
-          {peek === ai.name || ready(f) ? <ModelList name={peek} ai={ai} onPick={onPick} /> : <div className="px-3 py-3 text-dim">{f ? <Help f={f} /> : all.found ? "Not found." : "Looking."}</div>}
+          {peek === ai.name || ready(f) ? <ModelList name={peek} ai={ai} onPick={onPick} /> : <div className="px-3 py-3 text-dim">{f ? <Help f={f} /> : all.found ? "Not found." : <span className="flex items-center gap-2.5"><Spinner />Looking</span>}</div>}
         </div>
       </div>
       <div className="border-t border-line px-4"><Effort ai={ai} onPick={onPick} /></div>
@@ -96,7 +97,7 @@ export default function AiPicker({ ai, onPick }: { ai: Ai | null; onPick: Pick }
               <input type="radio" name="ai" className="size-4.5 accent-ink" checked={ai?.name === name} disabled={!ready(f)} onChange={() => onPick({ name, model: "", effort: ai?.effort ?? "" })} />
               <span className="font-medium">{aiTitle({ name })}</span>
               <span className="flex-1 text-dim">{PLAN[name]}</span>
-              <span className="text-dim">{!found ? "Looking" : ready(f) ? "Ready" : f?.installed ? "Not signed in" : "Not installed"}</span>
+              <span className="flex items-center gap-2.5 text-dim">{!found ? <><Spinner />Looking</> : ready(f) ? "Ready" : f?.installed ? "Not signed in" : "Not installed"}</span>
             </label>
           );
         })}

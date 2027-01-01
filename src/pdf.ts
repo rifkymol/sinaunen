@@ -9,10 +9,16 @@ export type Pdf = pdfjs.PDFDocumentProxy;
 
 let open: { course: number; pdf: Promise<Pdf> } | null = null;
 
+/** A new file can get the number of a draft it replaces, so the old PDF has to go first. */
+export function forgetPdf() {
+  open?.pdf.then((old) => old.loadingTask.destroy()).catch(() => {});
+  open = null;
+}
+
 /** Opens a course's PDF. Only one stays in memory. */
 export function openPdf(course: number): Promise<Pdf> {
   if (open?.course === course) return open.pdf;
-  open?.pdf.then((old) => old.loadingTask.destroy()).catch(() => {});
+  forgetPdf();
   const pdf = api.readFile(course).then(
     (bytes) =>
       pdfjs.getDocument({
@@ -32,14 +38,15 @@ export function openPdf(course: number): Promise<Pdf> {
 /** Joins words that were split over two lines, so quotes can be found again. */
 export const joinLines = (text: string) => text.replace(/(\p{L})[-\u00AD]\n(\p{Ll})/gu, "$1$2").replace(/[ \t]+/g, " ").trim();
 
-/** The text of every page, in order. */
-export async function readPages(pdf: Pdf): Promise<string[]> {
+/** The text of every page, in order. `onPage` hears how many are done, and can stop the reading by returning false. */
+export async function readPages(pdf: Pdf, onPage: (done: number) => boolean): Promise<string[]> {
   const pages: string[] = [];
   for (let n = 1; n <= pdf.numPages; n++) {
     const page = await pdf.getPage(n);
     const { items } = await page.getTextContent();
     pages.push(joinLines(items.map((i) => ("str" in i ? i.str + (i.hasEOL ? "\n" : "") : "")).join("")));
     page.cleanup();
+    if (!onPage(n)) break;
   }
   return pages;
 }
