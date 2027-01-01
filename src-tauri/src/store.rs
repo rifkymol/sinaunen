@@ -1,9 +1,15 @@
 //! Everything the app remembers, in one SQLite file on the learner's computer.
 
-use crate::{ai::Ai, plan, rules::Status};
+use crate::{
+    ai::Ai,
+    exam::{need, size, NewQuestion, Reply, Topic},
+    plan,
+    rules::Status,
+};
 use chrono::{Days, NaiveDate};
 use rusqlite::{params, Connection, OptionalExtension, Result, Row};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 const SCHEMA: &str = "
 create table if not exists course (
@@ -24,6 +30,14 @@ create table if not exists attempt (
   text text not null, by_ai text not null, outcome text not null, results text not null, term text not null, answer text not null default '');
 create table if not exists slip (
   course_id integer not null references course on delete cascade, day text not null, kind text not null, primary key (course_id, day));
+create table if not exists exam (
+  id integer primary key, course_id integer not null references course on delete cascade, day text not null,
+  by_ai text not null, status text not null, due_on text, reviewed text not null default '[]');
+create table if not exists question (
+  id integer primary key, exam_id integer not null references exam on delete cascade, n integer not null,
+  chapter_id integer not null references chapter on delete cascade, idea_id integer not null references idea on delete cascade,
+  page integer not null, kind text not null, question text not null, options text not null, answer text not null,
+  reply text not null default '', correct integer);
 create table if not exists setting (key text primary key, value text not null);
 ";
 
@@ -52,6 +66,54 @@ pub struct Slip {
     pub kind: String,
 }
 
+/// What the plan shows about the final exam.
+#[derive(Debug, Default, Serialize)]
+pub struct Final {
+    /// The planned day. It moves along until the exam is passed, so it is never missed.
+    pub on: Option<NaiveDate>,
+    /// Empty before the first exam, then open, failed, or passed.
+    pub status: String,
+    pub tried_today: bool,
+    pub size: usize,
+    pub need: usize,
+}
+
+/// The right answer stays out of this, so it can't reach the screen.
+#[derive(Debug, Serialize)]
+pub struct Question {
+    pub id: i64,
+    pub n: u32,
+    pub chapter_id: i64,
+    pub page: u32,
+    /// choice, short, or explain
+    pub kind: String,
+    pub question: String,
+    pub options: Vec<String>,
+    pub reply: String,
+    /// Empty until the exam is handed in.
+    pub correct: Option<bool>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Exam {
+    pub id: i64,
+    pub course_id: i64,
+    /// open, failed, or passed
+    pub status: String,
+    /// How many answers must be right.
+    pub need: usize,
+    pub questions: Vec<Question>,
+    /// Chapters with a wrong answer that were read again.
+    pub reviewed: Vec<i64>,
+}
+
+impl Exam {
+    /// A new exam opens when every chapter with a wrong answer was read again.
+    pub fn all_reviewed(&self) -> bool {
+        self.questions.iter().all(|q| q.correct != Some(false) || self.reviewed.contains(&q.chapter_id))
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct Course {
     pub id: i64,
@@ -65,6 +127,7 @@ pub struct Course {
     pub finished_on: Option<NaiveDate>,
     pub chapters: Vec<Chapter>,
     pub slips: Vec<Slip>,
+    pub exam: Final,
 }
 
 #[derive(Debug, Clone)]
@@ -235,10 +298,10 @@ impl Store {
         self.reschedule(id, today)
     }
 
-    pub fn close(&self, id: i64, status: &str, today: NaiveDate) -> Result<()> {
+    pub fn close(&self, id: i64, today: NaiveDate) -> Result<()> {
         self.0.execute(
-            "update course set status = ?2, finished_on = ?3 where id = ?1 and status = 'active'",
-            params![id, status, today],
+            "update course set status = 'ended', finished_on = ?2 where id = ?1 and status = 'active'",
+            params![id, today],
         )?;
         Ok(())
     }
@@ -301,6 +364,7 @@ impl Store {
                     finished_on: r.get(7)?,
                     chapters: vec![],
                     slips: vec![],
+                    exam: Final::default(),
                 })
             })?
             .collect::<Result<_>>()?;
@@ -339,6 +403,7 @@ impl Store {
                     })
                 })?
                 .collect::<Result<_>>()?;
+            c.exam = self.final_exam(c, today)?;
         }
         Ok(list)
     }
@@ -440,6 +505,217 @@ impl Store {
             .collect()
     }
 
+    fn final_exam(&self, c: &Course, today: NaiveDate) -> Result<Final> {
+        let last: Option<(String, Option<NaiveDate>)> = self
+            .0
+            .query_row("select status, due_on from exam where course_id = ?1 order by id desc limit 1", [c.id], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?;
+        let (status, due) = last.unwrap_or_default();
+        let on = match c.status.as_str() {
+            _ if status == "passed" => due,
+            "draft" | "active" => {
+                let free = c.chapters.iter().filter_map(|x| x.due_on).max().map_or(today, |d| today.max(d + Days::new(1)));
+                plan::schedule(free, 1, &c.weekdays).first().copied()
+            }
+            _ => None,
+        };
+        let tried_today = self.0.query_row(
+            "select exists (select 1 from exam where course_id = ?1 and day = ?2 and status = 'failed')",
+            params![c.id, today],
+            |r| r.get(0),
+        )?;
+        let ideas: usize = self.0.query_row(
+            "select count(*) from idea i join chapter c on c.id = i.chapter_id where c.course_id = ?1",
+            [c.id],
+            |r| r.get(0),
+        )?;
+        let size = size(c.chapters.len()).min(ideas);
+        Ok(Final {
+            on,
+            status,
+            tried_today,
+            size,
+            need: need(size),
+        })
+    }
+
+    /// The exam opens when the course is running and every chapter is passed.
+    pub fn exam_is_open(&self, course: i64) -> Result<bool> {
+        self.0.query_row(
+            "select exists (select 1 from course where id = ?1 and status = 'active')
+               and exists (select 1 from chapter where course_id = ?1)
+               and not exists (select 1 from chapter where course_id = ?1 and passed_on is null)",
+            [course],
+            |r| r.get(0),
+        )
+    }
+
+    /// Every key idea of the course in random order, with what earlier exams did with it.
+    pub fn topics(&self, course: i64) -> Result<Vec<Topic>> {
+        self.0
+            .prepare(
+                "select i.id, i.chapter_id, i.idea, i.required, i.page, p.text,
+                   (select count(*) from question q where q.idea_id = i.id),
+                   exists (select 1 from question q where q.idea_id = i.id and q.correct = 0
+                     and q.exam_id = (select max(id) from exam where course_id = ?1))
+                 from idea i join chapter c on c.id = i.chapter_id join page p on p.course_id = c.course_id and p.n = i.page
+                 where c.course_id = ?1 order by random()",
+            )?
+            .query_map([course], |r| {
+                Ok(Topic {
+                    idea_id: r.get(0)?,
+                    chapter_id: r.get(1)?,
+                    idea: r.get(2)?,
+                    required: r.get(3)?,
+                    page: r.get(4)?,
+                    text: r.get(5)?,
+                    asked: r.get(6)?,
+                    missed: r.get(7)?,
+                })
+            })?
+            .collect()
+    }
+
+    pub fn asked(&self, course: i64) -> Result<Vec<String>> {
+        self.0
+            .prepare("select q.question from question q join exam e on e.id = q.exam_id where e.course_id = ?1 order by q.id")?
+            .query_map([course], |r| r.get(0))?
+            .collect()
+    }
+
+    pub fn add_exam(&mut self, course: i64, day: NaiveDate, by_ai: &str, questions: &[NewQuestion]) -> Result<()> {
+        let tx = self.0.transaction()?;
+        tx.execute(
+            "insert into exam (course_id, day, by_ai, status) values (?1, ?2, ?3, 'open')",
+            params![course, day, by_ai],
+        )?;
+        let exam = tx.last_insert_rowid();
+        for (i, q) in questions.iter().enumerate() {
+            tx.execute(
+                "insert into question (exam_id, n, chapter_id, idea_id, page, kind, question, options, answer) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![
+                    exam,
+                    i + 1,
+                    q.topic.chapter_id,
+                    q.topic.idea_id,
+                    q.topic.page,
+                    q.kind,
+                    q.question,
+                    serde_json::to_string(&q.options).unwrap_or_default(),
+                    q.answer
+                ],
+            )?;
+        }
+        tx.commit()
+    }
+
+    /// The newest exam of a course.
+    pub fn exam(&self, course: i64) -> Result<Option<Exam>> {
+        let Some((id, status, reviewed)) = self
+            .0
+            .query_row(
+                "select id, status, reviewed from exam where course_id = ?1 order by id desc limit 1",
+                [course],
+                |r| Ok((r.get::<_, i64>(0)?, r.get(1)?, r.get::<_, String>(2)?)),
+            )
+            .optional()?
+        else {
+            return Ok(None);
+        };
+        let questions: Vec<Question> = self
+            .0
+            .prepare("select id, n, chapter_id, page, kind, question, options, reply, correct from question where exam_id = ?1 order by n")?
+            .query_map([id], |r| {
+                Ok(Question {
+                    id: r.get(0)?,
+                    n: r.get(1)?,
+                    chapter_id: r.get(2)?,
+                    page: r.get(3)?,
+                    kind: r.get(4)?,
+                    question: r.get(5)?,
+                    options: serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_default(),
+                    reply: r.get(7)?,
+                    correct: r.get(8)?,
+                })
+            })?
+            .collect::<Result<_>>()?;
+        Ok(Some(Exam {
+            id,
+            course_id: course,
+            status,
+            need: need(questions.len()),
+            questions,
+            reviewed: serde_json::from_str(&reviewed).unwrap_or_default(),
+        }))
+    }
+
+    /// Answers can change until the exam is handed in.
+    pub fn save_reply(&self, question: i64, text: &str) -> Result<()> {
+        self.0.execute(
+            "update question set reply = ?2 where id = ?1 and exam_id in (select id from exam where status = 'open')",
+            params![question, text],
+        )?;
+        Ok(())
+    }
+
+    /// The answers of an exam together with what was expected.
+    pub fn replies(&self, exam: i64) -> Result<Vec<(String, Reply)>> {
+        self.0
+            .prepare(
+                "select q.kind, q.id, q.question, q.answer, q.reply, q.page, p.text
+                 from question q join exam e on e.id = q.exam_id join page p on p.course_id = e.course_id and p.n = q.page
+                 where q.exam_id = ?1 order by q.n",
+            )?
+            .query_map([exam], |r| {
+                Ok((
+                    r.get(0)?,
+                    Reply {
+                        id: r.get(1)?,
+                        question: r.get(2)?,
+                        expected: r.get(3)?,
+                        reply: r.get(4)?,
+                        page: r.get(5)?,
+                        text: r.get(6)?,
+                    },
+                ))
+            })?
+            .collect()
+    }
+
+    /// Saves the marks of an open exam. Passing it finishes the course.
+    pub fn finish_exam(&mut self, exam: &Exam, right: &HashSet<i64>, by_ai: &str, today: NaiveDate) -> Result<()> {
+        let planned = self.courses(today)?.into_iter().find(|c| c.id == exam.course_id).and_then(|c| c.exam.on);
+        let passed = right.len() >= exam.need;
+        let tx = self.0.transaction()?;
+        for q in &exam.questions {
+            tx.execute("update question set correct = ?2 where id = ?1", params![q.id, right.contains(&q.id)])?;
+        }
+        tx.execute(
+            "update exam set status = ?2, day = ?3, by_ai = ?4, due_on = ?5 where id = ?1",
+            params![exam.id, if passed { "passed" } else { "failed" }, today, by_ai, planned.filter(|_| passed)],
+        )?;
+        if passed {
+            tx.execute("delete from slip where course_id = ?1 and day = ?2", params![exam.course_id, today])?;
+            tx.execute(
+                "update course set status = 'finished', finished_on = ?2 where id = ?1",
+                params![exam.course_id, today],
+            )?;
+        } else if planned == Some(today) {
+            tx.execute("insert or replace into slip values (?1, ?2, 'tried')", params![exam.course_id, today])?;
+        }
+        tx.commit()
+    }
+
+    pub fn set_reviewed(&self, exam: i64, chapters: &[i64]) -> Result<()> {
+        self.0.execute(
+            "update exam set reviewed = ?2 where id = ?1",
+            params![exam, serde_json::to_string(chapters).unwrap_or_default()],
+        )?;
+        Ok(())
+    }
+
     pub fn mark_seen(&self, course: i64) -> Result<()> {
         self.0
             .execute("update chapter set seen = 1 where course_id = ?1 and passed_on is not null", [course])?;
@@ -536,7 +812,7 @@ mod tests {
     fn a_break_leaves_no_red_days() {
         let (s, id, ids) = course();
         s.add_attempt(ids[0], day(4), "text", "ai", "passed", &[], "").unwrap();
-        s.close(id, "ended", day(4)).unwrap();
+        s.close(id, day(4)).unwrap();
         s.roll(day(20)).unwrap();
         s.activate(id, day(20)).unwrap();
         s.roll(day(20)).unwrap();
@@ -553,5 +829,83 @@ mod tests {
             let left: i64 = s.0.query_row(&format!("select count(*) from {table}"), [], |r| r.get(0)).unwrap();
             assert_eq!(left, 0, "{table}");
         }
+    }
+
+    /// Passes all four chapters on January 4, each with three key ideas, and writes an exam.
+    fn with_exam() -> (Store, i64) {
+        let (mut s, id, chapters) = course();
+        for c in &chapters {
+            s.set_ideas(*c, &[1, 2, 3].map(|n| (format!("Idea {n}"), true, 1)), "").unwrap();
+            s.add_attempt(*c, day(4), "text", "ai", "passed", &[], "").unwrap();
+        }
+        new_exam(&mut s, id);
+        (s, id)
+    }
+
+    fn new_exam(s: &mut Store, id: i64) {
+        let list: Vec<NewQuestion> = crate::exam::choose(s.topics(id).unwrap())
+            .into_iter()
+            .map(|topic| NewQuestion {
+                topic,
+                kind: "short".into(),
+                question: "?".into(),
+                options: vec![],
+                answer: "yes".into(),
+            })
+            .collect();
+        s.add_exam(id, day(4), "ai", &list).unwrap();
+    }
+
+    fn hand_in(s: &mut Store, id: i64, right: usize, today: NaiveDate) -> Exam {
+        let exam = s.exam(id).unwrap().unwrap();
+        let right = exam.questions.iter().take(right).map(|q| q.id).collect();
+        s.finish_exam(&exam, &right, "ai", today).unwrap();
+        s.exam(id).unwrap().unwrap()
+    }
+
+    #[test]
+    fn the_exam_opens_after_the_last_chapter_and_is_never_missed() {
+        let (s, id, chapters) = course();
+        let on = |s: &Store, today| s.courses(today).unwrap().remove(0).exam.on;
+        assert!(!s.exam_is_open(id).unwrap());
+        assert_eq!(on(&s, day(4)), Some(day(8)));
+        for c in chapters {
+            s.add_attempt(c, day(4), "text", "ai", "passed", &[], "").unwrap();
+        }
+        assert!(s.exam_is_open(id).unwrap());
+        s.roll(day(20)).unwrap();
+        assert_eq!(on(&s, day(20)), Some(day(20)));
+        assert!(slips(&s).is_empty());
+    }
+
+    #[test]
+    fn passing_the_exam_finishes_the_course() {
+        let (mut s, id) = with_exam();
+        let exam = s.exam(id).unwrap().unwrap();
+        assert_eq!((exam.questions.len(), exam.need), (12, 9));
+        assert!(exam.questions.iter().all(|q| q.correct.is_none()));
+        assert_eq!(hand_in(&mut s, id, 9, day(4)).status, "passed");
+        let c = s.courses(day(4)).unwrap().remove(0);
+        assert_eq!((c.status.as_str(), c.finished_on, c.exam.on), ("finished", Some(day(4)), Some(day(8))));
+    }
+
+    #[test]
+    fn a_failed_exam_asks_for_a_review_of_the_weak_chapters_only() {
+        let (mut s, id) = with_exam();
+        let exam = hand_in(&mut s, id, 8, day(8));
+        assert_eq!(exam.status, "failed");
+        assert_eq!(slips(&s), [(day(8), "tried".into())]);
+        assert!(!exam.all_reviewed());
+        let weak: HashSet<i64> = exam.questions.iter().filter(|q| q.correct == Some(false)).map(|q| q.chapter_id).collect();
+        s.set_reviewed(exam.id, &weak.into_iter().collect::<Vec<_>>()).unwrap();
+        assert!(s.exam(id).unwrap().unwrap().all_reviewed());
+        // Handed in means closed: its answers can't change any more.
+        s.save_reply(exam.questions[0].id, "late").unwrap();
+        assert_eq!(s.exam(id).unwrap().unwrap().questions[0].reply, "");
+        assert_eq!(s.topics(id).unwrap().iter().filter(|t| t.missed).count(), 4);
+
+        new_exam(&mut s, id);
+        assert_eq!(hand_in(&mut s, id, 12, day(8)).status, "passed");
+        assert!(slips(&s).is_empty());
     }
 }

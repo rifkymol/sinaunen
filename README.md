@@ -16,22 +16,24 @@ A desktop app that helps you finish the book you keep meaning to study. Add a PD
 3. **Explain it back.** Write it as if you were teaching a friend, in any language. This is the Feynman technique, a kind of [learning by teaching](https://en.wikipedia.org/wiki/Learning_by_teaching).
 4. **See what's missing.** AI compares your text with the chapter's key ideas. It asks questions about the gaps instead of giving you the answer.
 5. **Pass, and the day turns green.** If you miss a day, the plan moves back a day.
+6. **Take the final exam.** When every chapter is passed, you answer new questions about the whole book. If you don't pass yet, you only go back to the chapters you missed.
 
 | Read | Result |
 | --- | --- |
 | ![A page of the PDF with notes next to it](docs/screenshots/read.png) | ![Hints for the ideas that were not explained yet](docs/screenshots/result.png) |
 
-![The full-screen moment after a chapter is passed](docs/screenshots/passed.png)
+| After a chapter | Final exam |
+| --- | --- |
+| ![The full-screen moment after a chapter is passed](docs/screenshots/passed.png) | ![A question from the final exam](docs/screenshots/exam.png) |
 
 ## Status
 
-Early, but it works from the first page to the last chapter. It is developed and tested on Windows. On macOS and Linux, only the code is checked automatically, and nobody has tried the app itself there yet.
+Early, but it works from the first page to the final exam. It is developed and tested on Windows. On macOS and Linux, only the code is checked automatically, and nobody has tried the app itself there yet.
 
 There is no installer yet. For now you run it from the source code.
 
 Not done yet:
 
-- [ ] Final exam about the whole course
 - [ ] Simplify: an easier explanation next to the original page
 - [ ] Show how much of your AI plan is left
 - [ ] Word and Markdown files, and scanned PDFs

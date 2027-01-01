@@ -5,6 +5,7 @@ import { changeScreen } from "./motion";
 import Connect from "./screens/Connect";
 import CourseChapters from "./screens/CourseChapters";
 import Details from "./screens/Details";
+import Exam from "./screens/Exam";
 import Footer from "./screens/Footer";
 import Home from "./screens/Home";
 import NewCourse from "./screens/NewCourse";
@@ -58,6 +59,7 @@ export default function App() {
         {screen.at === "new" && <NewCourse />}
         {screen.at === "review" && <ReviewPlan course={screen.course} />}
         {screen.at === "study" && <Study key={screen.chapter} id={screen.chapter} />}
+        {screen.at === "exam" && <Exam key={screen.course} id={screen.course} />}
         {screen.at === "details" && <Details key={screen.chapter} id={screen.chapter} />}
         {screen.at === "course" && <CourseChapters id={screen.course} />}
         {screen.at === "settings" && <Settings />}

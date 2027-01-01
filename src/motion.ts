@@ -59,6 +59,18 @@ export function playPassed(chapters: number[], firstWasToday: boolean) {
     play(e, [{ opacity: 0.45, backgroundColor: "transparent" }, { opacity: 1, backgroundColor: "#3A3A3A", offset: 0.45 }, { opacity: 1, backgroundColor: "#242424" }], 1100, 550 + (chapters.length - 1) * step + 1250));
 }
 
+/** Small squares fly out of the middle. */
+function burst(wait: number) {
+  all("bit").forEach((e, i) => {
+    const [x = 0, y = 0, turn = 0] = e.dataset.bit!.split(" ").map(Number);
+    play(e, [
+      { opacity: 1, transform: "scale(0.3)" },
+      { opacity: 1, transform: `translate(${x * 0.85}px, ${y * 0.85}px) rotate(${turn * 0.8}deg)`, offset: 0.55 },
+      { opacity: 0, transform: `translate(${x}px, ${y + 26}px) rotate(${turn}deg)` },
+    ], 1500, wait + (i % 5) * 18);
+  });
+}
+
 /** The full-screen moment after a pass. */
 export function playCheer() {
   if (still()) return;
@@ -72,14 +84,7 @@ export function playCheer() {
       { transform: "scale(1)", backgroundColor: PASSED, boxShadow: `inset 0 0 0 0 ${INK}, 0 0 0 44px rgba(63, 185, 80, 0)` },
     ], 1000, 150));
   part("check").forEach((e) => glide(e, [{ strokeDashoffset: 40 }, { strokeDashoffset: 0 }], 460, 620));
-  all("bit").forEach((e, i) => {
-    const [x = 0, y = 0, turn = 0] = e.dataset.bit!.split(" ").map(Number);
-    play(e, [
-      { opacity: 1, transform: "scale(0.3)" },
-      { opacity: 1, transform: `translate(${x * 0.85}px, ${y * 0.85}px) rotate(${turn * 0.8}deg)`, offset: 0.55 },
-      { opacity: 0, transform: `translate(${x}px, ${y + 26}px) rotate(${turn}deg)` },
-    ], 1500, 560 + (i % 5) * 18);
-  });
+  burst(560);
   rise(part("title"), 0, 16, 420, 200, 70);
   part("strike").forEach((e) =>
     glide(e, [{ backgroundSize: "0% 4px", color: INK }, { backgroundSize: "100% 4px", color: INK, offset: 0.8 }, { backgroundSize: "100% 4px", color: DIM }], 1000, 1000));
@@ -100,9 +105,10 @@ export function pulse(): () => void {
 /** The result arrives: squares fill one by one, then the text follows. */
 export function playResult() {
   if (still()) return;
-  const marks = all("mark");
-  marks.forEach((e, i) => play(e, [{ transform: "scale(0.3)", opacity: 0.2 }, { transform: "scale(1.2)", opacity: 1, offset: 0.6 }, { transform: "none", opacity: 1 }], 420, i * 140));
-  rise(all("late"), 0, 12, 420, marks.length * 140, 70);
+  const marks = all("mark"), step = Math.min(140, 1000 / marks.length);
+  marks.forEach((e, i) => play(e, [{ transform: "scale(0.3)", opacity: 0.2 }, { transform: "scale(1.2)", opacity: 1, offset: 0.6 }, { transform: "none", opacity: 1 }], 420, i * step));
+  burst(marks.length * step);
+  rise(all("late"), 0, 12, 420, marks.length * step, 70);
 }
 
 let ghost: HTMLElement | undefined;

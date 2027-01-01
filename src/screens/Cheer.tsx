@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Chapter, Course } from "../api";
 import { playCheer, still } from "../motion";
-import { Button, plural } from "../ui";
+import { Button, capital, plural, word } from "../ui";
 
-const WORDS = ["", "", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 const COLORS = ["#3FB950", "#2EA043", "#56D364", "#196C2E", "#EDEDED"];
 
 // Small squares that fly out of the box: where they land, and how far they turn.
@@ -12,11 +11,16 @@ const BITS = Array.from({ length: 20 }, (_, i) => {
   return { to: [Math.round(Math.cos(angle) * far * 1.35), Math.round(Math.sin(angle) * far * 0.8), (i % 2 ? 1 : -1) * (90 + i * 9)].join(" "), size: 8 + (i % 3) * 3, color: COLORS[i % 5] };
 });
 
+/** Starts in the middle of the element around it, which needs its own position. */
+export const Confetti = () => (
+  <>{BITS.map((b, i) => <span key={i} aria-hidden="true" data-bit={b.to} className="absolute top-[calc(50%-6px)] left-[calc(50%-6px)] rounded-[3px] opacity-0" style={{ width: b.size, height: b.size, background: b.color }} />)}</>
+);
+
 export function cheerLine(course: Course, today: string): string {
   const total = course.chapters.length, passed = course.chapters.filter((c) => c.passed_on).length;
   const now = course.chapters.filter((c) => c.passed_on === today).length, ahead = course.chapters.filter((c) => c.passed_on && c.due_on && c.due_on > today).length;
-  if (passed === total) return "Congratulations! Every chapter passed.";
-  if (now > 1) return `${WORDS[now] ?? now} chapters today, great going!${ahead ? ` You're ${ahead === 1 ? "a day" : `${ahead} days`} ahead.` : ""}`;
+  if (passed === total) return "Congratulations! Every chapter passed. Only the exam is left.";
+  if (now > 1) return `${capital(word(now))} chapters today, great going!${ahead ? ` You're ${ahead === 1 ? "a day" : `${ahead} days`} ahead.` : ""}`;
   if (passed === 1) return "Nice work! Your first chapter is done.";
   if (passed * 2 > total && (passed - 1) * 2 <= total) return "Nice work! You're past the halfway mark.";
   return "Nice work! That's today done.";
@@ -48,7 +52,7 @@ export default function Cheer({ course, chapter, today, then, onLeave }: { cours
     <div role="dialog" aria-modal="true" aria-labelledby="cheer-line" data-cheer="sheet" onClick={leave}
       className="fixed inset-0 z-10 flex cursor-pointer flex-col items-center justify-center overflow-hidden bg-paper px-7 py-10 text-center">
       <div className="relative size-22">
-        {BITS.map((b, i) => <span key={i} aria-hidden="true" data-bit={b.to} className="absolute top-[38px] left-[38px] rounded-[3px] opacity-0" style={{ width: b.size, height: b.size, background: b.color }} />)}
+        <Confetti />
         <div data-cheer="box" className="relative flex size-22 items-center justify-center rounded-2xl bg-passed">
           <svg aria-hidden="true" viewBox="0 0 48 48" width="56" height="56" fill="none" stroke="#151515" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
             <path data-cheer="check" d="M11 25.5l9 9L37.5 15" strokeDasharray="40" />

@@ -24,6 +24,10 @@ The choices that shape Sinaunen, and why. When one changes, we update it here.
 
 **Chapters passed early turn their own day green.** If you pass three chapters today, the next two days are already done.
 
+**The exam asks new questions.** Everyone who reaches it has already explained every idea. So the exam puts those ideas into new situations instead of asking for the same explanation again.
+
+**A failed exam sends you back to the weak chapters only.** You see which questions you missed, but not the answers, because the next exam should still show what you know.
+
 **Quiet screens, one big moment.** The app is dark and plain, so the chapter is the main thing you see. The celebration after a passed chapter is the exception. People who turn on reduced motion get still screens.
 
 **MIT license.** Anyone can use, change, and share the app.

@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["questions"],
+  "properties": {
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "question", "answer", "wrong"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "type": "string", "enum": ["choice", "short", "explain"] },
+          "question": { "type": "string" },
+          "answer": { "type": "string" },
+          "wrong": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

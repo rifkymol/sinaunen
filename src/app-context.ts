@@ -7,6 +7,7 @@ export type Screen =
   | { at: "new" }
   | { at: "review"; course: number }
   | { at: "study"; chapter: number }
+  | { at: "exam"; course: number }
   | { at: "details"; chapter: number }
   | { at: "course"; course: number }
   | { at: "settings" };

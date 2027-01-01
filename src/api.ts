@@ -32,6 +32,7 @@ export type Course = {
   finished_on: string | null;
   chapters: Chapter[];
   slips: { day: string; kind: "tried" | "missed" | "paused" }[];
+  exam: { on: string | null; status: "" | Exam["status"]; tried_today: boolean; size: number; need: number };
 };
 
 export type Verdict = { id: number; idea: string; required: boolean; page: number; status: Status; quote: string; hint: string };
@@ -49,15 +50,29 @@ export type Attempt = {
   follow_up: string;
 };
 
+export type Question = {
+  id: number;
+  n: number;
+  chapter_id: number;
+  page: number;
+  kind: "choice" | "short" | "explain";
+  question: string;
+  options: string[];
+  reply: string;
+  correct: boolean | null;
+};
+
+export type Exam = { id: number; course_id: number; status: "open" | "failed" | "passed"; need: number; questions: Question[]; reviewed: number[] };
+
 export type Overview = { today: string; ai: Ai | null; courses: Course[] };
 export type Fail = { kind: "limit" | "signed_out" | "missing" | "slow" | "cancelled" | "other"; message: string };
 
-// Notes and drafts are saved on every change, one at a time. Newer text replaces text that is still waiting.
+// Notes, drafts, and exam answers are saved on every change, one at a time. Newer text replaces text that is still waiting.
 const waiting = new Map<string, () => Promise<void>>();
 let saving = Promise.resolve();
-function save(command: "save_note" | "save_draft", chapter: number, text: string) {
-  const key = `${command} ${chapter}`;
-  waiting.set(key, () => invoke<void>(command, { chapter, text }));
+function save(command: "save_note" | "save_draft" | "save_reply", args: { chapter: number; text: string } | { question: number; text: string }) {
+  const key = [command, ...Object.values(args).slice(0, 1)].join(" ");
+  waiting.set(key, () => invoke<void>(command, args));
   saving = saving.then(async () => {
     const next = waiting.get(key);
     waiting.delete(key);
@@ -76,13 +91,18 @@ export const api = {
   endCourse: (course: number) => invoke<void>("end_course", { course }),
   deleteCourse: (course: number) => invoke<void>("delete_course", { course }),
   prepare: (chapter: number) => invoke<void>("prepare", { chapter }),
-  saveNote: (chapter: number, text: string) => save("save_note", chapter, text),
-  saveDraft: (chapter: number, text: string) => save("save_draft", chapter, text),
+  saveNote: (chapter: number, text: string) => save("save_note", { chapter, text }),
+  saveDraft: (chapter: number, text: string) => save("save_draft", { chapter, text }),
   check: (chapter: number, text: string) => saving.then(() => invoke<Attempt>("check", { chapter, text })),
   stop: () => invoke<void>("stop"),
   claim: (attempt: number, idea: number, sentence: string) => invoke<Attempt>("claim", { attempt, idea, sentence }),
   answer: (attempt: number, text: string) => invoke<Attempt>("answer", { attempt, text }),
   history: (chapter: number) => invoke<Attempt[]>("history", { chapter }),
+  exam: (course: number) => saving.then(() => invoke<Exam | null>("exam", { course })),
+  startExam: (course: number) => invoke<Exam>("start_exam", { course }),
+  saveReply: (question: number, text: string) => save("save_reply", { question, text }),
+  handIn: (course: number) => saving.then(() => invoke<Exam>("hand_in", { course })),
+  review: (course: number, chapter: number) => invoke<Exam>("review", { course, chapter }),
   markSeen: (course: number) => invoke<void>("mark_seen", { course }),
 };
 

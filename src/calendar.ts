@@ -2,7 +2,9 @@
 import type { Course } from "./api";
 
 export type DayState = "passed" | "again" | "missed" | "planned" | "today" | "none";
-export type Day = { date: string; state: DayState; chapter?: number; title: string };
+/** `step` is the number of a chapter. The final exam comes after the last one. */
+type Plan = { state: DayState; step?: number; name?: string };
+export type Day = { date: string; state: DayState; step?: number; title: string };
 
 const at = (date: string) => new Date(`${date}T12:00:00Z`);
 
@@ -28,8 +30,8 @@ export const monthName = format({ month: "short" });
 const WORDS: Record<DayState, string> = { passed: "passed", again: "try again", missed: "missed", planned: "planned", today: "today", none: "" };
 
 /** What happened, or will happen, on each day. */
-export function dayStates(courses: Course[], today: string): Map<string, { state: DayState; chapter?: number }> {
-  const days = new Map<string, { state: DayState; chapter?: number }>();
+export function dayStates(courses: Course[], today: string): Map<string, Plan> {
+  const days = new Map<string, Plan>();
   // The running course goes last, so it wins when two courses share a day.
   const ordered = [...courses].filter((c) => c.status !== "draft").sort((a, b) => Number(a.status === "active") - Number(b.status === "active"));
   for (const c of ordered) {
@@ -37,10 +39,13 @@ export function dayStates(courses: Course[], today: string): Map<string, { state
     for (const s of c.slips) if (s.kind !== "paused") days.set(s.day, { state: s.kind === "tried" ? "again" : "missed" });
     for (const ch of c.chapters) {
       if (!ch.due_on) continue;
-      const chapter = active ? ch.n : undefined;
-      if (ch.passed_on) days.set(ch.due_on, { state: "passed", chapter });
-      else if (active) days.set(ch.due_on, { state: ch.due_on !== today ? "planned" : ch.tried_today ? "again" : "today", chapter });
+      const step = active ? { step: ch.n, name: `chapter ${ch.n}` } : {};
+      if (ch.passed_on) days.set(ch.due_on, { state: "passed", ...step });
+      else if (active) days.set(ch.due_on, { state: ch.due_on !== today ? "planned" : ch.tried_today ? "again" : "today", ...step });
     }
+    const { on, status, tried_today } = c.exam;
+    if (on && status === "passed") days.set(on, { state: "passed", name: "final exam" });
+    else if (on && active) days.set(on, { state: on !== today ? "planned" : tried_today ? "again" : "today", step: c.chapters.length + 1, name: "final exam" });
   }
   return days;
 }
@@ -48,14 +53,13 @@ export function dayStates(courses: Course[], today: string): Map<string, { state
 export function days(from: string, count: number, states: ReturnType<typeof dayStates>): Day[] {
   return Array.from({ length: count }, (_, i) => {
     const date = addDays(from, i), found = states.get(date), state = found?.state ?? "none";
-    const chapter = found?.chapter ? `, chapter ${found.chapter}` : "";
-    return { date, state, chapter: found?.chapter, title: longDay(date) + chapter + (WORDS[state] ? `, ${WORDS[state]}` : "") };
+    return { date, state, step: found?.step, title: [longDay(date), found?.name, WORDS[state]].filter(Boolean).join(", ") };
   });
 }
 
 /** The weeks around the plan. A long plan shows six weeks, with this week near the top. */
 export function planWeeks(course: Course, today: string): { from: string; weeks: number } {
-  const dates = [...course.slips.map((s) => s.day), ...course.chapters.flatMap((c) => c.due_on ?? [])].sort();
+  const dates = [...course.slips.map((s) => s.day), ...course.chapters.flatMap((c) => c.due_on ?? []), ...(course.exam.on ? [course.exam.on] : [])].sort();
   const first = monday(dates[0] ?? today), last = monday(dates.at(-1) ?? today);
   const count = (a: string, b: string) => Math.round((at(b).getTime() - at(a).getTime()) / 604_800_000);
   const total = count(first, last) + 1;

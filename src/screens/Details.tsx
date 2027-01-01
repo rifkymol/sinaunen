@@ -4,7 +4,7 @@ import { findChapter, useApp } from "../app-context";
 import { longDay } from "../calendar";
 import { change } from "../motion";
 import { Button, Header, Page, Square } from "../ui";
-import PdfPage from "./PdfPage";
+import { Pages } from "./PdfPage";
 
 const TABS = [["material", "Material"], ["history", "History"], ["notes", "Notes"]] as const;
 const OUTCOME = { passed: "Passed", again: "Needed work", follow_up: "One question left" };
@@ -14,11 +14,9 @@ export default function Details({ id }: { id: number }) {
   const { data, go } = useApp();
   const { course, chapter } = findChapter(data, id)!;
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("material");
-  const [page, setPage] = useState(chapter.first_page);
   const [note, setNote] = useState(chapter.note);
   const [history, setHistory] = useState<Attempt[]>([]);
   useEffect(() => void api.history(id).then(setHistory), [id]);
-  const turn = (step: number) => change("page", () => setPage(page + step), step * 24, 0);
 
   return (
     <>
@@ -32,16 +30,7 @@ export default function Details({ id }: { id: number }) {
           {TABS.map(([key, name]) => <Button key={key} look="plain" aria-pressed={tab === key} onClick={() => change("side", () => setTab(key))}>{name}</Button>)}
         </div>
         <div data-side="" className="flex flex-1 flex-col gap-4">
-          {tab === "material" && (
-            <>
-              <nav aria-label="Pages" className="flex items-center gap-4 text-dim">
-                <Button look="plain" disabled={page === chapter.first_page} onClick={() => turn(-1)}>Previous</Button>
-                <span>Page {page - chapter.first_page + 1} of {chapter.last_page - chapter.first_page + 1}</span>
-                <Button look="plain" disabled={page === chapter.last_page} onClick={() => turn(1)}>Next</Button>
-              </nav>
-              <PdfPage course={course.id} page={page} />
-            </>
-          )}
+          {tab === "material" && <Pages course={course.id} chapter={chapter} />}
           {tab === "history" && history.map((a) => (
             <article key={a.id} className="flex flex-col gap-2 border-b border-line pb-6">
               <p className="flex flex-wrap items-center gap-x-2.5 font-medium"><Square status={a.outcome === "passed" ? "covered" : "partial"} />

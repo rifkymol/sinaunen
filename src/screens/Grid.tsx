@@ -24,19 +24,19 @@ export function PlanGrid({ course, courses, today, selected, onPick, onHover }: 
 }) {
   const { from, weeks } = planWeeks(course, today);
   const cells = days(from, weeks * 7, dayStates(courses, today));
-  const open = course.chapters.find((c) => !c.passed_on)?.n ?? Infinity;
+  const open = course.chapters.find((c) => !c.passed_on)?.n ?? course.chapters.length + 1;
   return (
     <div data-grid="" className="overflow-x-auto">
       <div className="grid w-max grid-cols-[44px_repeat(7,20px)] items-center gap-[5px] p-[3px] text-xs text-dim">
         <span />
         {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <span key={i} data-soft="" aria-hidden="true" className="text-center">{d}</span>)}
         {cells.map((d, i) => {
-          const can = !!d.chapter && d.chapter <= open;
+          const can = !!d.step && d.step <= open;
           return [
             i % 7 === 0 && <span key={`w${d.date}`} data-soft="">{shortDay(d.date)}</span>,
-            <button key={d.date} type="button" tabIndex={-1} data-day={d.date} data-box={d.chapter} disabled={!can} aria-label={d.title} title={d.title}
-              onClick={() => d.chapter && onPick(d.chapter)} onMouseEnter={() => onHover(d.chapter ?? 0)} onMouseLeave={() => onHover(0)}
-              className={`h-5 rounded ${LOOK[d.state]} ${d.chapter === selected && d.state === "planned" ? "shadow-[inset_0_0_0_2px_var(--color-ink)]" : ""}`} />,
+            <button key={d.date} type="button" tabIndex={-1} data-day={d.date} data-box={d.step} disabled={!can} aria-label={d.title} title={d.title}
+              onClick={() => d.step && onPick(d.step)} onMouseEnter={() => onHover(d.step ?? 0)} onMouseLeave={() => onHover(0)}
+              className={`h-5 rounded ${LOOK[d.state]} ${d.step === selected && d.state === "planned" ? "shadow-[inset_0_0_0_2px_var(--color-ink)]" : ""}`} />,
           ];
         })}
       </div>

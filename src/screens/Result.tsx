@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { aiTitle, api, toFail, type Attempt, type Chapter, type Fail, type Status, type Verdict } from "../api";
 import { useApp } from "../app-context";
 import { change, playResult, pulse } from "../motion";
-import { BigSquare, Button, Page, plural, Problem, Square, Title } from "../ui";
+import { BigSquare, Button, capital, Page, plural, Problem, Square, Title, word } from "../ui";
 
 export const needsWork = (v: Verdict) => v.status === "wrong" || (v.required && v.status !== "covered");
 const KIND: Record<Status, string> = { wrong: "Doesn't match the chapter", partial: "Almost there", missing: "Not explained yet", covered: "" };
-const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven"];
 
 type Props = {
   chapter: Chapter; text: string; attempt?: Attempt; fail?: Fail; checking: boolean; isLast: boolean; setAttempt: (a: Attempt) => void;
@@ -29,8 +28,8 @@ export default function Result({ chapter, text, attempt, fail, checking, isLast,
     fail ? [fail.kind === "limit" ? `${ai} has reached its limit` : "The check didn't finish", `${fail.kind === "limit" ? "" : `${fail.message} `}Your explanation is saved, and today won't count as missed.`]
     : !attempt ? ["Checking your explanation", "This usually takes less than a minute."]
     : outcome === "follow_up" ? ["One question before you pass", "The ideas are there, but most of it is word for word from the chapter. That's good for remembering. Now show that you understand it."]
-    : outcome === "passed" ? [`Chapter ${chapter.n} passed`, isLast ? "That was the last chapter." : "The next chapter is open. It can also wait."]
-    : [`${weak.length > 2 ? "Good start" : "Almost"}. ${NUMBERS[weak.length] ?? weak.length} ${weak.length === 1 ? "idea needs" : "ideas need"} work.`, `${clear.length} of ${plural(total, "key idea")} are clear. Until you pass, today stays yellow.`];
+    : outcome === "passed" ? [`Chapter ${chapter.n} passed`, isLast ? "That was the last chapter. The final exam is open." : "The next chapter is open. It can also wait."]
+    : [`${weak.length > 2 ? "Good start" : "Almost"}. ${capital(word(weak.length))} ${weak.length === 1 ? "idea needs" : "ideas need"} work.`, `${clear.length} of ${plural(total, "key idea")} are clear. Until you pass, today stays yellow.`];
 
   return (
     <Page width="max-w-[700px]" className="gap-8 pt-14">

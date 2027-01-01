@@ -42,6 +42,14 @@ flowchart TD
 - **A second look can only help.** When two checks disagree, the better result counts.
 - **Copied text** means that at least 20 words and 60% of the explanation appear in the same order in the chapter.
 
+## The final exam
+
+1. **Code picks the ideas.** It spreads up to 15 questions over the chapters. In a new exam, the ideas you missed come first.
+2. **AI writes one question for each idea:** multiple choice, a short answer, or a small explanation. Code drops questions that are broken or were asked before.
+3. **You answer.** Every answer is saved at once, so you can close the app and continue later. The right answers never reach the screen.
+4. **Code marks the choices, and AI marks the written answers.** If you would fail, the AI looks at the wrong ones a second time.
+5. **You pass with 70% right.** If not, the chapters with a wrong answer have to be read again before a new exam opens.
+
 ## The daily squares
 
 | Square | Meaning |
@@ -50,7 +58,7 @@ flowchart TD
 | Yellow | You tried that day but did not pass yet |
 | Red | You did not study on a planned day |
 
-After a missed day, the rest of the plan moves back. A day on which the AI itself failed is never red or yellow.
+After a missed day, the rest of the plan moves back. A day on which the AI itself failed is never red or yellow. The final exam has a day too, but it is never missed: it moves along until you take it.
 
 ## Running the AI safely
 

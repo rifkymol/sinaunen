@@ -35,7 +35,7 @@ function Dashboard({ course }: { course: Course }) {
   const [picked, setPicked] = useState(0);
   const [hover, setHover] = useState(0);
   const [year, setYear] = useState(false);
-  const selected = picked || next?.n || 0;
+  const examStep = chapters.length + 1, selected = picked || next?.n || examStep;
   const ahead = chapters.filter((c) => c.passed_on && c.due_on && c.due_on > today).length;
 
   // Chapters passed since the plan was last on screen each get their own animation, once.
@@ -50,7 +50,6 @@ function Dashboard({ course }: { course: Course }) {
 
   const pick = (n: number) => n !== selected && change("focus", () => setPicked(n), 0, n > selected ? 20 : -20);
   const zoom = (on: boolean) => on !== year && changeZoom(() => setYear(on), on);
-  const last = chapters.at(-1)?.due_on;
 
   return (
     <>
@@ -60,7 +59,7 @@ function Dashboard({ course }: { course: Course }) {
           <div className="flex flex-col gap-1">
             <h1 className="text-xl font-semibold tracking-[-0.01em]">{course.name}</h1>
             <p className="text-dim">
-              {passed} of {plural(chapters.length, "chapter")} passed{ahead ? `, ${plural(ahead, "day")} ahead` : ""}.{next && last ? ` Done by ${longDay(last)}.` : ""}
+              {passed} of {plural(chapters.length, "chapter")} passed{ahead ? `, ${plural(ahead, "day")} ahead` : ""}.{course.exam.on ? ` Final exam on ${longDay(course.exam.on)}.` : ""}
             </p>
           </div>
           <div role="group" aria-label="Zoom" className="flex gap-4.5">
@@ -79,22 +78,31 @@ function Dashboard({ course }: { course: Course }) {
             )}
             <ol data-flip="list" aria-label="Chapters" className="-mx-3">
               {chapters.map((c) => <Row key={c.id} chapter={c} on={c.n === selected} lit={c.n === hover} locked={!!next && c.n > next.n} today={c === next && c.due_on === today} pick={() => pick(c.n)} />)}
+              <Row exam step={examStep} on={selected === examStep} lit={hover === examStep} locked={!!next} today={!next && course.exam.on === today} pick={() => pick(examStep)} />
             </ol>
           </div>
           <section data-flip="focus" aria-label="Selected chapter" aria-live="polite" className="sticky top-12 flex min-w-0 flex-[1_1_460px] flex-col items-start">
-            {selected ? <Focus chapter={chapters[selected - 1]!} /> : (
-              <>
-                <p data-focus="" className="text-[17px] text-dim">All {chapters.length} chapters passed</p>
-                <div className="mt-3.5"><BigTitle>You finished it.</BigTitle></div>
-                <p data-focus="" className="mt-7 max-w-[30em] text-xl">Everything stays here to read again: the material, your explanations, and your notes.</p>
-                <div data-focus="" className="mt-9"><Button big onClick={() => void api.endCourse(course.id).then(() => go({ at: "home" }))}>Finish this course</Button></div>
-              </>
-            )}
+            {selected === examStep ? <ExamFocus /> : <Focus chapter={chapters[selected - 1]!} />}
           </section>
         </div>
       </Page>
     </>
   );
+
+  function ExamFocus() {
+    const { status, size, need } = course.exam;
+    return (
+      <>
+        <p data-focus="" className="text-[17px] text-dim">Every chapter passed</p>
+        <div className="mt-3.5"><BigTitle hero>Final exam</BigTitle></div>
+        <p data-focus="" className="mt-7 max-w-[30em] text-xl">{status === "failed" ? "Read the chapters you missed again, then take a new exam." : "See what stayed with you from the whole course."}</p>
+        <p data-focus="" className="mt-3 text-dim">{status === "open" ? "Your answers are saved." : `${plural(size, "question")}, about ${size * 3} minutes. You pass with ${need} right.`}</p>
+        <div data-focus="" className="mt-9">
+          <Button big onClick={() => void go({ at: "exam", course: course.id })}>{status === "open" ? "Continue the exam" : status === "failed" ? "See what to read again" : "Take the exam"}</Button>
+        </div>
+      </>
+    );
+  }
 
   function Focus({ chapter: c }: { chapter: Chapter }) {
     const due = c.due_on ?? today, done = !!c.passed_on;
@@ -120,14 +128,18 @@ function Dashboard({ course }: { course: Course }) {
   }
 }
 
-function Row({ chapter: c, on, lit, locked, today, pick }: { chapter: Chapter; on: boolean; lit: boolean; locked: boolean; today: boolean; pick: () => void }) {
-  const ink = locked ? "text-[#8C8C8C]" : c.passed_on && !on ? "text-dim" : "text-ink";
+type RowProps = { on: boolean; lit: boolean; locked: boolean; today: boolean; pick: () => void } & ({ chapter: Chapter; exam?: false } | { exam: true; step: number });
+
+function Row({ on, lit, locked, today, pick, ...item }: RowProps) {
+  const step = item.exam ? item.step : item.chapter.n, passed = !item.exam && !!item.chapter.passed_on;
+  const ink = locked ? "text-[#8C8C8C]" : passed && !on ? "text-dim" : "text-ink";
+  const why = item.exam ? "Opens when every chapter is passed" : "Opens when you finish the chapter before it";
   return (
-    <li data-row={c.n} className={`rounded-md transition-colors duration-150 ${on ? "bg-pick" : lit && !locked ? "bg-[#1B1B1B]" : locked ? "" : "hover:bg-[#1B1B1B]"}`}>
-      <button type="button" onClick={pick} disabled={locked} aria-current={on || undefined} title={locked ? "Opens when you finish the chapter before it" : undefined}
+    <li data-row={step} className={`rounded-md transition-colors duration-150 ${on ? "bg-pick" : lit && !locked ? "bg-[#1B1B1B]" : locked ? "" : "hover:bg-[#1B1B1B]"}`}>
+      <button type="button" onClick={pick} disabled={locked} aria-current={on || undefined} title={locked ? why : undefined}
         className={`flex min-h-10 w-full items-center gap-2.5 px-3 py-1.5 text-left ${ink} ${locked ? "cursor-not-allowed" : ""}`}>
         <span className={`min-w-0 flex-1 ${on ? "font-medium" : ""}`}>
-          <span data-strike={c.n} className={c.passed_on ? "strike" : ""}>{c.n}. {c.title}</span>{c.passed_on && <span className="sr-only">, passed</span>}
+          <span data-strike={step} className={passed ? "strike" : ""}>{item.exam ? "Final exam" : `${step}. ${item.chapter.title}`}</span>{passed && <span className="sr-only">, passed</span>}
         </span>
         {today && <span>Today</span>}
         {locked && <Lock />}

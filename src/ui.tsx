@@ -43,3 +43,7 @@ export const Title = ({ children, hero }: { children: ReactNode; hero?: boolean 
 export const Problem = ({ children }: { children: ReactNode }) => (children ? <p role="alert">{children}</p> : null);
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+export const word = (n: number) => WORDS[n] ?? String(n);
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

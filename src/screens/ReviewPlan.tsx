@@ -9,7 +9,7 @@ export default function ReviewPlan({ course: id }: { course: number }) {
   const [problem, setProblem] = useState("");
   const course = data.courses.find((c) => c.id === id);
   if (!course) return null;
-  const last = course.chapters.at(-1)?.due_on;
+  const last = course.exam.on;
   const start = () => void api.startCourse(id).then(() => go({ at: "home" }), (e) => setProblem(toFail(e).message));
   return (
     <>
@@ -17,7 +17,7 @@ export default function ReviewPlan({ course: id }: { course: number }) {
       <Page width="max-w-[640px]" className="gap-7 pt-18">
         <div data-in="" className="flex flex-col gap-1.5">
           <p className="text-dim">{course.name}</p>
-          <Title>{plural(course.chapters.length, "chapter")}{last ? `, done by ${longDay(last)}` : ""}</Title>
+          <Title>{plural(course.chapters.length, "chapter")} and a final exam{last ? `, done by ${longDay(last)}` : ""}</Title>
           <p className="text-dim">One chapter a day, {course.minutes} minutes at most. If you miss a day, the plan moves back a day.</p>
           <div className="mt-4"><Button onClick={start}>Start</Button></div>
           <Problem>{problem}</Problem>
@@ -35,6 +35,12 @@ export default function ReviewPlan({ course: id }: { course: number }) {
                 <td className="py-1.5 pl-6 text-right whitespace-nowrap text-dim">{c.minutes} min</td>
               </tr>
             ))}
+            {last && (
+              <tr>
+                <td className="py-1.5 text-dim">{weekdayDay(last)}</td>
+                <th scope="row" colSpan={3} className="py-1.5 font-normal">Final exam</th>
+              </tr>
+            )}
           </tbody>
         </table>
       </Page>

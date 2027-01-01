@@ -24,7 +24,7 @@ pub struct Label {
 }
 
 /// Lowercase words separated by single spaces, so quotes survive different punctuation.
-fn plain(text: &str) -> String {
+pub fn plain(text: &str) -> String {
     let lower = text.to_lowercase();
     let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
     words.join(" ")

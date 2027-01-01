@@ -1,4 +1,5 @@
 mod ai;
+mod exam;
 mod plan;
 mod rules;
 mod store;
@@ -9,6 +10,7 @@ use chrono::{Local, NaiveDate};
 use rusqlite::Connection;
 use serde::Serialize;
 use std::{
+    collections::HashSet,
     env, fs,
     path::{Path, PathBuf},
     sync::{
@@ -18,14 +20,14 @@ use std::{
     thread,
     time::Duration,
 };
-use store::{Attempt, Course, Store};
+use store::{Attempt, Course, Exam, Store};
 use tauri::{ipc::Response, Manager, State};
 
 struct App {
     store: Mutex<Store>,
     files: PathBuf,
-    /// Key ideas are written once per chapter, even when two screens ask for them.
-    writing_ideas: Mutex<()>,
+    /// Key ideas and exams are written once, even when two screens ask for them.
+    writing: Mutex<()>,
     /// Stops the plan or check that is running now.
     stop: Mutex<Arc<AtomicBool>>,
 }
@@ -68,17 +70,21 @@ impl App {
         Ok(())
     }
 
-    /// The chapter's key ideas, written by the AI the first time.
-    fn ideas(&self, ai: &Ai, chapter: i64, stop: &AtomicBool) -> Answer<Vec<store::Idea>> {
-        let _one_at_a_time = loop {
-            match self.writing_ideas.try_lock() {
-                Ok(turn) => break turn,
-                Err(TryLockError::Poisoned(e)) => break e.into_inner(),
-                // Another screen is writing them. The learner can still stop waiting.
+    /// Waits until nothing else is being written. The learner can stop waiting.
+    fn turn(&self, stop: &AtomicBool) -> Answer<MutexGuard<'_, ()>> {
+        loop {
+            match self.writing.try_lock() {
+                Ok(turn) => return Ok(turn),
+                Err(TryLockError::Poisoned(e)) => return Ok(e.into_inner()),
                 Err(TryLockError::WouldBlock) if stop.load(Ordering::Relaxed) => return Err(Fail::new("cancelled", "Stopped")),
                 Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(80)),
             }
-        };
+        }
+    }
+
+    /// The chapter's key ideas, written by the AI the first time.
+    fn ideas(&self, ai: &Ai, chapter: i64, stop: &AtomicBool) -> Answer<Vec<store::Idea>> {
+        let _turn = self.turn(stop)?;
         let ready = self.store().ideas(chapter)?;
         if !ready.is_empty() {
             return Ok(ready);
@@ -176,15 +182,10 @@ fn start_course(app: State<App>, course: i64) -> Answer<()> {
     Ok(store.activate(course, today())?)
 }
 
-/// `finished` is for a course with every chapter passed. Anything else can be resumed later.
+/// Ends a course early. It can be resumed later. Passing the final exam is what finishes a course.
 #[tauri::command(async)]
 fn end_course(app: State<App>, course: i64) -> Answer<()> {
-    let store = app.store();
-    let done = store
-        .courses(today())?
-        .iter()
-        .any(|c| c.id == course && c.chapters.iter().all(|x| x.passed_on.is_some()));
-    Ok(store.close(course, if done { "finished" } else { "ended" }, today())?)
+    Ok(app.store().close(course, today())?)
 }
 
 #[tauri::command(async)]
@@ -287,6 +288,80 @@ fn history(app: State<App>, chapter: i64) -> Answer<Vec<Attempt>> {
 }
 
 #[tauri::command(async)]
+fn exam(app: State<App>, course: i64) -> Answer<Option<Exam>> {
+    Ok(app.store().exam(course)?)
+}
+
+/// Continues the exam that is open, or writes a new one.
+#[tauri::command(async)]
+fn start_exam(app: State<App>, course: i64) -> Answer<Exam> {
+    let gone = || no("This exam isn't open right now.");
+    let (ai, stop) = (app.ai()?, app.new_stop());
+    let _turn = app.turn(&stop)?;
+    let (topics, asked) = {
+        let store = app.store();
+        if !store.exam_is_open(course)? {
+            return Err(gone());
+        }
+        match store.exam(course)? {
+            Some(e) if e.status == "open" => return Ok(e),
+            Some(e) if !e.all_reviewed() => return Err(no("Review the chapters from your last exam first.")),
+            _ => (exam::choose(store.topics(course)?), store.asked(course)?),
+        }
+    };
+    let questions = exam::write(&ai, &topics, &asked, &stop)?;
+    let mut store = app.store();
+    store.add_exam(course, today(), &ai.label(), &questions)?;
+    store.exam(course)?.ok_or_else(gone)
+}
+
+#[tauri::command(async)]
+fn save_reply(app: State<App>, question: i64, text: String) -> Answer<()> {
+    Ok(app.store().save_reply(question, &text)?)
+}
+
+/// Code marks the choices. The AI marks the written answers, and looks twice before the exam is failed.
+#[tauri::command(async)]
+fn hand_in(app: State<App>, course: i64) -> Answer<Exam> {
+    let gone = || no("This exam isn't open right now.");
+    let (ai, stop) = (app.ai()?, app.new_stop());
+    let _turn = app.turn(&stop)?;
+    let (open, replies) = {
+        let store = app.store();
+        let open = store.exam(course)?.filter(|e| e.status == "open").ok_or_else(gone)?;
+        if !store.exam_is_open(course)? {
+            return Err(gone());
+        }
+        let replies = store.replies(open.id)?;
+        (open, replies)
+    };
+    let (choices, written): (Vec<_>, Vec<_>) = replies.iter().filter(|r| !r.1.reply.trim().is_empty()).partition(|r| r.0 == "choice");
+    let mut right: HashSet<i64> = choices.iter().filter(|r| r.1.reply == r.1.expected).map(|r| r.1.id).collect();
+    let mut left: Vec<&exam::Reply> = written.iter().map(|r| &r.1).collect();
+    for _ in 0..2 {
+        right.extend(exam::mark(&ai, &left, &stop)?);
+        left.retain(|r| !right.contains(&r.id));
+        if right.len() >= open.need {
+            break;
+        }
+    }
+    let mut store = app.store();
+    store.finish_exam(&open, &right, &ai.label(), today())?;
+    store.exam(course)?.ok_or_else(gone)
+}
+
+#[tauri::command(async)]
+fn review(app: State<App>, course: i64, chapter: i64) -> Answer<Exam> {
+    let store = app.store();
+    let mut exam = store.exam(course)?.ok_or_else(|| no("There is no exam to review."))?;
+    if !exam.reviewed.contains(&chapter) {
+        exam.reviewed.push(chapter);
+        store.set_reviewed(exam.id, &exam.reviewed)?;
+    }
+    Ok(exam)
+}
+
+#[tauri::command(async)]
 fn mark_seen(app: State<App>, course: i64) -> Answer<()> {
     Ok(app.store().mark_seen(course)?)
 }
@@ -305,7 +380,7 @@ pub fn run() {
             app.manage(App {
                 store: Mutex::new(store),
                 files,
-                writing_ideas: Mutex::new(()),
+                writing: Mutex::new(()),
                 stop: Mutex::default(),
             });
             Ok(())
@@ -328,6 +403,11 @@ pub fn run() {
             claim,
             answer,
             history,
+            exam,
+            start_exam,
+            save_reply,
+            hand_in,
+            review,
             mark_seen
         ])
         .run(tauri::generate_context!())
