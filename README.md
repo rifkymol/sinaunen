@@ -32,9 +32,9 @@ The line at the bottom always shows how much of your AI plan is left, so a check
 
 ## Status
 
-Early, but it works from the first page to the final exam. It is developed and tested on Windows. On macOS and Linux, only the code is checked automatically, and nobody has tried the app itself there yet.
+Early, but it works from the first page to the final exam. It is developed and tested on Windows. On macOS and Linux, the code is checked automatically, and nobody has used the app for a full course there yet.
 
-There is no installer yet. For now you run it from the source code.
+Installers are being prepared. Until the first one is on the [releases page](https://github.com/rifkymol/sinaunen/releases), you run the app from the source code.
 
 Not done yet:
 

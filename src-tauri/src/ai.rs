@@ -70,7 +70,10 @@ impl<E: std::error::Error> From<E> for Fail {
 fn search_path() -> OsString {
     let mut dirs: Vec<PathBuf> = env::var_os("PATH").map(|p| env::split_paths(&p).collect()).unwrap_or_default();
     if let Some(home) = env::home_dir() {
-        dirs.extend([".local/bin", ".npm-global/bin", ".bun/bin"].map(|d| home.join(d)));
+        dirs.extend([".local/bin", ".npm-global/bin", ".bun/bin", ".volta/bin"].map(|d| home.join(d)));
+        // nvm keeps programs in a folder for each version of Node.js.
+        let versions = fs::read_dir(home.join(".nvm/versions/node")).into_iter().flatten().flatten();
+        dirs.extend(versions.map(|v| v.path().join("bin")));
     }
     if cfg!(unix) {
         dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));

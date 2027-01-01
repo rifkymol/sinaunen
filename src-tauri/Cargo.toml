@@ -9,7 +9,6 @@ rust-version = "1.85"
 
 [lib]
 name = "sinaunen_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -24,3 +23,8 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tempfile = "3"
 which = "8"
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

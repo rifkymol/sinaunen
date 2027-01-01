@@ -37,4 +37,14 @@ cargo clippy --all-targets
 cargo test
 ```
 
+To make an installer for your own computer, run `npm run tauri build`. It ends up in `src-tauri/target/release/bundle`.
+
 If you changed a prompt, try it with a real file. Write in the pull request which AI you used and what it answered.
+
+## Make a release
+
+Only maintainers can do this.
+
+1. Raise `version` in `src-tauri/Cargo.toml`. The app and the installers take it from there.
+2. On GitHub, open Actions, choose Release, and press "Run workflow". It builds the installers for Windows, macOS, and Linux, opens each one once, and adds them to a draft.
+3. Read the draft on the releases page. When it looks right, press "Publish release".

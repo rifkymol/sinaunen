@@ -1,0 +1,87 @@
+# Builds the installers, tries each one, and adds them to a draft release.
+# Only maintainers can see a draft. It becomes public when one of them presses "Publish release" on GitHub.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.draft.outputs.tag }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: draft
+        name: Make the draft, or reuse it. A published version is never changed.
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
+          tag="v$version"
+          state=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$state" = false ]; then
+            echo "$tag is already published. Raise the version in src-tauri/Cargo.toml first."
+            exit 1
+          fi
+          if [ "$state" = none ]; then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Sinaunen $version" --notes-file .github/release-notes.md
+          else
+            gh release edit "$tag" --draft --target "$GITHUB_SHA" --notes-file .github/release-notes.md
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: draft
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+          - os: macos-latest
+            args: --target universal-apple-darwin
+          # The oldest Ubuntu that works, so the app also opens on older systems.
+          - os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install the Linux libraries that Tauri needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf xdg-utils imagemagick xvfb
+      - name: Build for both kinds of Mac
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: npm ci
+      - run: npm run tauri build -- ${{ matrix.args }}
+      - name: Install it and see if it opens
+        run: bash scripts/try-installer.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window-${{ runner.os }}
+          path: window*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Add it to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: find src-tauri/target -path '*/bundle/*' \( -name '*-setup.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' \) -type f -exec gh release upload "${{ needs.draft.outputs.tag }}" --clobber {} +
