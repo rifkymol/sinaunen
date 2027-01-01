@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { aiTitle, api, toFail, type Attempt, type Chapter, type Fail, type Status, type Verdict } from "../api";
 import { useApp } from "../app-context";
 import { change, playResult, pulse } from "../motion";
+import { lowest, resetsOn, useUsage } from "../usage";
 import { BigSquare, Button, capital, Page, plural, Problem, Square, Title, word } from "../ui";
 
 export const needsWork = (v: Verdict) => v.status === "wrong" || (v.required && v.status !== "covered");
@@ -16,6 +17,9 @@ export default function Result({ chapter, text, attempt, fail, checking, isLast,
   const { data } = useApp();
   const ai = data.ai ? aiTitle(data.ai) : "Your AI";
   const first = useRef(attempt?.id);
+  // Only said when the numbers agree that the limit is used up.
+  const usage = useUsage(), low = data.ai ? lowest(usage[data.ai.name].limits, data.ai.model) : undefined;
+  const again = low?.left === 0 && low.resets_at ? `It resets ${resetsOn(low).includes(",") ? "on" : "at"} ${resetsOn(low)}. ` : "";
   useEffect(() => (checking ? pulse() : undefined), [checking]);
   // A fresh result fills in square by square. One that was already there just appears.
   useEffect(() => { if (attempt && attempt.id !== first.current) playResult(); }, [attempt?.id, attempt?.outcome]);
@@ -25,7 +29,7 @@ export default function Result({ chapter, text, attempt, fail, checking, isLast,
   const outcome = attempt?.outcome, total = attempt?.results.length ?? 0;
 
   const [title, meta] =
-    fail ? [fail.kind === "limit" ? `${ai} has reached its limit` : "The check didn't finish", `${fail.kind === "limit" ? "" : `${fail.message} `}Your explanation is saved, and today won't count as missed.`]
+    fail ? [fail.kind === "limit" ? `${ai} has reached its limit` : "The check didn't finish", `${fail.kind === "limit" ? again : `${fail.message} `}Your explanation is saved, and today won't count as missed.`]
     : !attempt ? ["Checking your explanation", "This usually takes less than a minute."]
     : outcome === "follow_up" ? ["One question before you pass", "The ideas are there, but most of it is word for word from the chapter. That's good for remembering. Now show that you understand it."]
     : outcome === "passed" ? [`Chapter ${chapter.n} passed`, isLast ? "That was the last chapter. The final exam is open." : "The next chapter is open. It can also wait."]

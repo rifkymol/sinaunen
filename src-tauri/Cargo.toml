@@ -1,7 +1,7 @@
 [package]
 name = "sinaunen"
 version = "0.1.0"
-description = "Learn from your own PDF by explaining every chapter back"
+description = "Learn from your own files by explaining every chapter back"
 license = "MIT"
 repository = "https://github.com/rifkymol/sinaunen"
 edition = "2021"

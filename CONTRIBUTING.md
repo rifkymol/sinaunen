@@ -23,6 +23,7 @@ Follow [Run it](README.md#run-it) in the README. To keep test data away from you
 | `src-tauri/src/simplify.rs` | The easier explanation of a page |
 | `src-tauri/src/store.rs` | The database and the daily plan |
 | `src-tauri/src/ai.rs` | Running Claude Code and Codex |
+| `src-tauri/src/usage.rs` | How much of the AI plan is left |
 | `src-tauri/prompts/` | What we ask the AI, and the shape of its answers |
 
 ## Before you open a pull request

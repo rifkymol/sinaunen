@@ -24,6 +24,8 @@ The choices that shape Sinaunen, and why. When one changes, we update it here.
 
 **Chapters passed early turn their own day green.** If you pass three chapters today, the next two days are already done.
 
+**The limits come from the AI programs, not from your sign-in.** Some apps read the saved sign-in token and ask the company's server directly. That shows the same numbers, but then the app handles a secret. We ask the program you already trust, even though it takes a few seconds longer.
+
 **Word and Markdown files get our own pages.** Copying Word's exact layout is hard and often looks wrong. So we keep what matters for reading: headings, lists, tables, and pictures. Equations and charts from Word are lost, so the app says so and suggests a PDF.
 
 **The original page first, Simplify when you need it.** An AI explanation can leave something out or get it wrong. So the book stays the source, and the simple version is a helper for a hard page.

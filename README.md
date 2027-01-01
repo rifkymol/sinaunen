@@ -20,7 +20,9 @@ A desktop app that helps you finish the book you keep meaning to study. Add a PD
 
 | Read | Simplify |
 | --- | --- |
-| ![A page of the PDF with notes next to it](docs/screenshots/read.png) | ![An easier explanation of a page, with a small chart](docs/screenshots/simple.png) |
+| ![A page of the original with notes next to it](docs/screenshots/read.png) | ![An easier explanation of a page, with a small diagram](docs/screenshots/simple.png) |
+
+The line at the bottom always shows how much of your AI plan is left, so a check doesn't stop halfway by surprise.
 
 | Result | Final exam |
 | --- | --- |
@@ -36,7 +38,6 @@ There is no installer yet. For now you run it from the source code.
 
 Not done yet:
 
-- [ ] Show how much of your AI plan is left
 - [ ] Scanned PDFs
 - [ ] Find good learning material with AI
 - [ ] Explain by voice

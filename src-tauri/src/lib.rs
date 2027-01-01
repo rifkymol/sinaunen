@@ -5,6 +5,7 @@ mod rules;
 mod simplify;
 mod store;
 mod study;
+mod usage;
 
 use ai::{Ai, Fail, Found};
 use base64::{prelude::BASE64_STANDARD, Engine};
@@ -132,6 +133,12 @@ fn overview(app: State<App>) -> Answer<Overview> {
 #[tauri::command(async)]
 fn find_ai() -> Vec<Found> {
     ai::find()
+}
+
+/// What is left of the plan. Nothing is saved.
+#[tauri::command(async)]
+fn usage(name: String) -> Answer<Vec<usage::Limit>> {
+    usage::read(&name)
 }
 
 #[tauri::command(async)]
@@ -501,6 +508,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             overview,
             find_ai,
+            usage,
             set_ai,
             import_file,
             read_file,

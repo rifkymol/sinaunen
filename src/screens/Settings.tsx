@@ -1,16 +1,18 @@
 import { useState } from "react";
-import { api, toFail, type Course } from "../api";
+import { api, toFail, type Ai, type Course } from "../api";
 import { useApp } from "../app-context";
 import { change } from "../motion";
 import { Button, Header, plural, Problem } from "../ui";
 import AiPicker from "./AiPicker";
+import { UsagePage } from "./Usage";
 
-const PAGES = [["ai", "AI"], ["courses", "Courses"]] as const;
+const PAGES = [["ai", "AI"], ["usage", "Usage"], ["courses", "Courses"]] as const;
 
 export default function Settings() {
   const { data, go, refresh } = useApp();
   const [page, setPage] = useState<(typeof PAGES)[number][0]>("ai");
   const courses = data.courses.filter((c) => c.status !== "draft");
+  const pick = (ai: Ai) => void api.setAi(ai).then(refresh);
   return (
     <>
       <Header><Button look="plain" onClick={() => void go({ at: "home" })}>Back</Button></Header>
@@ -27,9 +29,9 @@ export default function Settings() {
             <>
               <h2 className="text-[28px] leading-tight font-semibold tracking-[-0.015em]">AI</h2>
               <p className="mt-1.5 mb-4 text-dim">This AI plans your course and checks your explanations. It uses your own plan, on this computer.</p>
-              <AiPicker ai={data.ai} onPick={(ai) => void api.setAi(ai).then(refresh)} />
+              <AiPicker ai={data.ai} onPick={pick} />
             </>
-          ) : (
+          ) : page === "usage" ? data.ai && <UsagePage ai={data.ai} onPick={pick} /> : (
             <>
               <h2 className="text-[28px] leading-tight font-semibold tracking-[-0.015em]">Courses</h2>
               <p className="mt-1.5 mb-4 text-dim">You take one course at a time. Ending it keeps your progress, so you can resume it later.</p>

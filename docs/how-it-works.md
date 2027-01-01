@@ -76,3 +76,12 @@ Links, styles and scripts are removed from Word and Markdown files before a page
 A file can contain text that tries to give the AI orders. So each question runs in a new, empty folder. Claude Code gets no tools at all, and Codex runs in its read-only sandbox. Answers must fit a fixed JSON shape, and the code checks them before it uses them.
 
 In the read-only sandbox, Codex can't change files but may still be able to read them. If you study a file from a source you don't trust, Claude Code is the safer choice.
+
+## How much of the plan is left
+
+The app asks each AI program itself, and neither needs a prompt for it, so looking doesn't use any of the plan.
+
+- **Codex:** `codex app-server` has a request for the limits.
+- **Claude Code:** `claude -p "/usage"` prints a report.
+
+The app reads the numbers when it opens, after each use of the AI, when you come back to the window after a few minutes, and when you press Refresh. They are not saved. Claude Code marks its report as experimental, so a new version can change it. If the app can't read the numbers, it says so and never guesses.

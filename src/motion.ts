@@ -34,9 +34,14 @@ export function changeScreen(update: () => void, keepTitle = true) {
 }
 
 /** Small changes inside a screen: a new page, a panel, another chapter. */
-export function change(name: "page" | "focus" | "side" | "claim", update: () => void, x = 0, y = 8) {
+export function change(name: "page" | "focus" | "side" | "claim" | "pop", update: () => void, x = 0, y = 8) {
   flushSync(update);
   if (!still()) rise(all(name), x, y, 300, 0, name === "focus" ? 40 : 0);
+}
+
+/** Bars grow from empty to what's left. */
+export function fillBars() {
+  if (!still()) all("fill").forEach((e, i) => glide(e, [{ transform: "scaleX(0)" }, { transform: "none" }], 620, i * 60));
 }
 
 /** One chapter after another: its day turns green and its name is crossed out. Then the next one opens. */

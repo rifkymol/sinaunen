@@ -9,7 +9,7 @@ use std::{
     fs,
     io::{Read, Write},
     path::PathBuf,
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
     thread,
     time::{Duration, Instant},
@@ -78,7 +78,7 @@ fn search_path() -> OsString {
     env::join_paths(dirs).unwrap_or_default()
 }
 
-fn command(name: &str) -> Option<Command> {
+pub fn command(name: &str) -> Option<Command> {
     let path = search_path();
     let program = which::which_in(name, Some(&path), env::temp_dir()).ok()?;
     let mut cmd = Command::new(program);
@@ -89,6 +89,19 @@ fn command(name: &str) -> Option<Command> {
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     Some(cmd)
+}
+
+/// Stops a program and everything it started. On Windows a program from npm runs inside another one,
+/// and stopping only the outer one would leave the AI working and using up the learner's limit.
+pub fn end(child: &mut Child) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let id = child.id().to_string();
+        let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &id]).creation_flags(0x0800_0000).output();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// Runs a program to the end, or stops it when it takes too long or the learner cancels.
@@ -113,8 +126,7 @@ fn run(mut cmd: Command, input: &str, stop: &AtomicBool, limit: Duration) -> Res
         }
         let cancelled = stop.load(Ordering::Relaxed);
         if cancelled || started.elapsed() > limit {
-            let _ = child.kill();
-            let _ = child.wait();
+            end(&mut child);
             return Err(if cancelled {
                 Fail::new("cancelled", "Stopped")
             } else {

@@ -4,6 +4,7 @@ import type { Kind } from "./document";
 
 export type Ai = { name: "codex" | "claude"; model: string; effort: string };
 export type Found = { name: Ai["name"]; installed: boolean; signed_in: boolean };
+export type Limit = { minutes: number; left: number; resets_at: number | null; model: string };
 export type Status = "covered" | "partial" | "missing" | "wrong";
 
 export type Chapter = {
@@ -91,32 +92,38 @@ function save(command: "save_note" | "save_draft" | "save_reply", args: { chapte
   });
 }
 
+// These calls use some of the learner's plan, also when they fail or are stopped.
+let used: (name: Ai["name"]) => void = () => {}, chosen: Ai | null = null;
+export const onAiUsed = (tell: typeof used) => { used = tell; };
+const asks = <T>(command: string, args: Record<string, unknown>) => invoke<T>(command, args).finally(() => chosen && used(chosen.name));
+
 export const api = {
-  overview: () => saving.then(() => invoke<Overview>("overview")),
+  overview: () => saving.then(() => invoke<Overview>("overview")).then((o) => { chosen = o.ai; return o; }),
+  usage: (name: Ai["name"]) => invoke<Limit[]>("usage", { name }),
   findAi: () => invoke<Found[]>("find_ai"),
   setAi: (ai: Ai) => invoke<void>("set_ai", { ai }),
   importFile: (path: string) => invoke<[number, string, Kind]>("import_file", { path }),
   readFile: (course: number) => invoke<ArrayBuffer>("read_file", { course }),
   nearbyPicture: (path: string, src: string) => invoke<string>("nearby_picture", { path, src }),
   sheet: (course: number, page: number) => invoke<string | null>("sheet", { course, page }),
-  makePlan: (course: number, pages: string[], sheets: string[], minutes: number, weekdays: number[]) => invoke<void>("make_plan", { course, pages, sheets, minutes, weekdays }),
+  makePlan: (course: number, pages: string[], sheets: string[], minutes: number, weekdays: number[]) => asks<void>("make_plan", { course, pages, sheets, minutes, weekdays }),
   startCourse: (course: number) => invoke<void>("start_course", { course }),
   endCourse: (course: number) => invoke<void>("end_course", { course }),
   deleteCourse: (course: number) => invoke<void>("delete_course", { course }),
-  prepare: (chapter: number) => invoke<void>("prepare", { chapter }),
+  prepare: (chapter: number) => asks<void>("prepare", { chapter }),
   simplePage: (course: number, page: number) => invoke<Simple | null>("simple_page", { course, page }),
-  simplifyPage: (course: number, page: number, image: string) => invoke<Simple>("simplify_page", { course, page, image }),
+  simplifyPage: (course: number, page: number, image: string) => asks<Simple>("simplify_page", { course, page, image }),
   saveNote: (chapter: number, text: string) => save("save_note", { chapter, text }),
   saveDraft: (chapter: number, text: string) => save("save_draft", { chapter, text }),
-  check: (chapter: number, text: string) => saving.then(() => invoke<Attempt>("check", { chapter, text })),
+  check: (chapter: number, text: string) => saving.then(() => asks<Attempt>("check", { chapter, text })),
   stop: () => invoke<void>("stop"),
-  claim: (attempt: number, idea: number, sentence: string) => invoke<Attempt>("claim", { attempt, idea, sentence }),
-  answer: (attempt: number, text: string) => invoke<Attempt>("answer", { attempt, text }),
+  claim: (attempt: number, idea: number, sentence: string) => asks<Attempt>("claim", { attempt, idea, sentence }),
+  answer: (attempt: number, text: string) => asks<Attempt>("answer", { attempt, text }),
   history: (chapter: number) => invoke<Attempt[]>("history", { chapter }),
   exam: (course: number) => saving.then(() => invoke<Exam | null>("exam", { course })),
-  startExam: (course: number) => invoke<Exam>("start_exam", { course }),
+  startExam: (course: number) => asks<Exam>("start_exam", { course }),
   saveReply: (question: number, text: string) => save("save_reply", { question, text }),
-  handIn: (course: number) => saving.then(() => invoke<Exam>("hand_in", { course })),
+  handIn: (course: number) => saving.then(() => asks<Exam>("hand_in", { course })),
   review: (course: number, chapter: number) => invoke<Exam>("review", { course, chapter }),
   markSeen: (course: number) => invoke<void>("mark_seen", { course }),
 };
