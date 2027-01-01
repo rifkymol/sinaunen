@@ -15,6 +15,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Ai {
     /// "codex" or "claude"
@@ -25,6 +27,20 @@ pub struct Ai {
 }
 
 impl Ai {
+    /// The program with its own settings.
+    pub fn plain(name: &str) -> Result<Self, Fail> {
+        let ai = Self {
+            name: name.into(),
+            model: String::new(),
+            effort: String::new(),
+        };
+        ai.valid().then_some(ai).ok_or_else(|| Fail::new("other", "Unknown AI"))
+    }
+
+    pub fn missing(&self) -> Fail {
+        Fail::new("missing", format!("The {} CLI isn't installed on this computer.", self.title()))
+    }
+
     pub fn title(&self) -> &'static str {
         if self.name == "claude" {
             "Claude Code"
@@ -43,7 +59,8 @@ impl Ai {
     /// Settings end up on a command line, so only known values are accepted.
     pub fn valid(&self) -> bool {
         let word = |s: &str| s.len() < 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || "-._".contains(c)) && !s.starts_with('-');
-        ["codex", "claude"].contains(&self.name.as_str()) && word(&self.model) && ["", "low", "medium", "high"].contains(&self.effort.as_str())
+        let effort = self.effort.is_empty() || EFFORTS.contains(&self.effort.as_str());
+        ["codex", "claude"].contains(&self.name.as_str()) && word(&self.model) && effort
     }
 }
 
@@ -196,7 +213,7 @@ pub fn ask_about<T: DeserializeOwned>(
     if !ai.valid() {
         return Err(Fail::new("other", "Choose an AI in Settings first."));
     }
-    let mut cmd = command(&ai.name).ok_or_else(|| Fail::new("missing", format!("The {} CLI isn't installed on this computer.", ai.title())))?;
+    let mut cmd = command(&ai.name).ok_or_else(|| ai.missing())?;
     let dir = tempfile::Builder::new().prefix("sinaunen-").tempdir()?;
     cmd.current_dir(dir.path());
     let schema: Value = serde_json::from_str(schema)?;

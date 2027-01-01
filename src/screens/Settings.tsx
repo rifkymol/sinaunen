@@ -31,7 +31,7 @@ export default function Settings() {
               <p className="mt-1.5 mb-4 text-dim">This AI plans your course and checks your explanations. It uses your own plan, on this computer.</p>
               <AiPicker ai={data.ai} onPick={pick} />
             </>
-          ) : page === "usage" ? data.ai && <UsagePage ai={data.ai} onPick={pick} /> : (
+          ) : page === "usage" ? data.ai && <UsagePage name={data.ai.name} /> : (
             <>
               <h2 className="text-[28px] leading-tight font-semibold tracking-[-0.015em]">Courses</h2>
               <p className="mt-1.5 mb-4 text-dim">You take one course at a time. Ending it keeps your progress, so you can resume it later.</p>

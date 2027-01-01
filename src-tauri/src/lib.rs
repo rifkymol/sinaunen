@@ -1,5 +1,6 @@
 mod ai;
 mod exam;
+mod models;
 mod plan;
 mod rules;
 mod simplify;
@@ -139,6 +140,12 @@ fn find_ai() -> Vec<Found> {
 #[tauri::command(async)]
 fn usage(name: String) -> Answer<Vec<usage::Limit>> {
     usage::read(&name)
+}
+
+/// The models this AI offers. Nothing is saved.
+#[tauri::command(async)]
+fn models(name: String) -> Answer<Vec<models::Model>> {
+    models::list(&name)
 }
 
 #[tauri::command(async)]
@@ -509,6 +516,7 @@ pub fn run() {
             overview,
             find_ai,
             usage,
+            models,
             set_ai,
             import_file,
             read_file,

@@ -79,9 +79,18 @@ In the read-only sandbox, Codex can't change files but may still be able to read
 
 ## How much of the plan is left
 
-The app asks each AI program itself, and neither needs a prompt for it, so looking doesn't use any of the plan.
+The app shows the limits of the AI you are using. It asks the program itself, and no prompt is needed, so looking doesn't use any of the plan.
 
 - **Codex:** `codex app-server` has a request for the limits.
 - **Claude Code:** `claude -p "/usage"` prints a report.
 
 The app reads the numbers when it opens, after each use of the AI, when you come back to the window after a few minutes, and when you press Refresh. They are not saved. Claude Code marks its report as experimental, so a new version can change it. If the app can't read the numbers, it says so and never guesses.
+
+## Which models you can choose
+
+The list also comes from the AI program, without a prompt, so new models appear when you update it.
+
+- **Codex:** `codex app-server` has a request for the models.
+- **Claude Code:** it sends its models when a `claude -p` session starts, before any question.
+
+If you choose the default model, the app saves no name. A newer default is then used as soon as the program has one. Codex also offers an effort level that starts extra AIs. The app leaves it out, because it could use up a plan quickly.

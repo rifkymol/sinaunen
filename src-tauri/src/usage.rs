@@ -89,7 +89,7 @@ fn from_claude(line: &Value) -> Option<Vec<Limit>> {
 }
 
 /// Starts a program and waits for the one line we need.
-fn listen(mut cmd: Command, input: Option<&str>, pick: fn(&Value) -> Option<Vec<Limit>>) -> Result<Option<Vec<Limit>>, Fail> {
+pub fn listen<T>(mut cmd: Command, input: Option<&str>, pick: fn(&Value) -> Option<T>) -> Result<Option<T>, Fail> {
     let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
     let mut child = cmd
         .current_dir(env::temp_dir())
@@ -106,7 +106,7 @@ fn listen(mut cmd: Command, input: Option<&str>, pick: fn(&Value) -> Option<Vec<
             }
         }
     });
-    // Codex stops as soon as its input closes, so the input stays open until the answer is here.
+    // Both can stop as soon as their input closes, so the input stays open until the answer is here.
     let mut stdin = child.stdin.take();
     if let (Some(to), Some(input)) = (stdin.as_mut(), input) {
         let _ = to.write_all(input.as_bytes());
@@ -115,8 +115,8 @@ fn listen(mut cmd: Command, input: Option<&str>, pick: fn(&Value) -> Option<Vec<
     let found = loop {
         match lines_read.recv_timeout(until.saturating_duration_since(Instant::now())) {
             Ok(line) => {
-                if let Some(limits) = pick(&line) {
-                    break Some(limits);
+                if let Some(answer) = pick(&line) {
+                    break Some(answer);
                 }
             }
             Err(_) => break None,
@@ -135,16 +135,17 @@ fn listen(mut cmd: Command, input: Option<&str>, pick: fn(&Value) -> Option<Vec<
     Ok(found)
 }
 
+/// Codex answers questions about itself through its app server. The question has id 2.
+pub fn ask_codex<T>(mut cmd: Command, question: Value, pick: fn(&Value) -> Option<T>) -> Result<Option<T>, Fail> {
+    cmd.arg("app-server");
+    let hello = json!({ "id": 1, "method": "initialize", "params": { "clientInfo": { "name": "sinaunen", "title": "Sinaunen", "version": env!("CARGO_PKG_VERSION") } } });
+    let input = [hello, json!({ "method": "initialized" }), question];
+    listen(cmd, Some(&input.map(|m| m.to_string() + "\n").concat()), pick)
+}
+
 pub fn read(name: &str) -> Result<Vec<Limit>, Fail> {
-    let ai = Ai {
-        name: name.into(),
-        model: String::new(),
-        effort: String::new(),
-    };
-    if !ai.valid() {
-        return Err(Fail::new("other", "Unknown AI"));
-    }
-    let mut cmd = command(name).ok_or_else(|| Fail::new("missing", format!("The {} CLI isn't installed on this computer.", ai.title())))?;
+    let ai = Ai::plain(name)?;
+    let mut cmd = command(name).ok_or_else(|| ai.missing())?;
     let found = if name == "claude" {
         cmd.args([
             "-p",
@@ -160,14 +161,7 @@ pub fn read(name: &str) -> Result<Vec<Limit>, Fail> {
         cmd.args(["--model", "haiku", "--output-format", "stream-json", "--verbose"]);
         listen(cmd, None, from_claude)?
     } else {
-        cmd.arg("app-server");
-        let hello = json!({ "id": 1, "method": "initialize", "params": { "clientInfo": { "name": "sinaunen", "title": "Sinaunen", "version": env!("CARGO_PKG_VERSION") } } });
-        let input = [
-            hello,
-            json!({ "method": "initialized" }),
-            json!({ "id": 2, "method": "account/rateLimits/read" }),
-        ];
-        listen(cmd, Some(&input.map(|m| m.to_string() + "\n").concat()), from_codex)?
+        ask_codex(cmd, json!({ "id": 2, "method": "account/rateLimits/read" }), from_codex)?
     };
     found
         .filter(|limits| !limits.is_empty())

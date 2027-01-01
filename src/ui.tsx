@@ -15,6 +15,14 @@ export function Button({ look = "primary", big, className = "", ...rest }: Butto
   return <button type="button" {...rest} className={`${big ? "min-h-13 px-7! text-[17px]" : "min-h-11"} transition-colors duration-150 ${LOOKS[look]} ${className}`} />;
 }
 
+export const RefreshButton = ({ busy, label = "Refresh", onClick }: { busy: boolean; label?: string; onClick: () => void }) => (
+  <button type="button" aria-label={label} title={label} disabled={busy} className="relative flex h-11 w-8 flex-none items-center justify-center text-dim hover:text-ink" onClick={onClick}>
+    <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-[15px] ${busy ? "motion-safe:animate-spin" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M13.5 6.5A5.7 5.7 0 0 0 3.2 5M2.5 9.5A5.7 5.7 0 0 0 12.8 11M3 2.2V5h2.8M13 13.8V11h-2.8" />
+    </svg>
+  </button>
+);
+
 const FILL: Record<Status, string> = { covered: "bg-passed", partial: "bg-again", wrong: "bg-missed", missing: "shadow-[inset_0_0_0_1px_var(--color-edge)]" };
 
 export const Square = ({ status, className = "" }: { status: Status; className?: string }) => (

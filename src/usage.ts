@@ -5,7 +5,6 @@ import { api, onAiUsed, toFail, type Ai, type Limit } from "./api";
 export type Name = Ai["name"];
 export type Usage = { limits: Limit[]; readAt: number; reading: boolean; problem: "" | "missing" | "unknown" };
 
-const NAMES: Name[] = ["codex", "claude"];
 const none: Usage = { limits: [], readAt: 0, reading: false, problem: "" };
 let all: Record<Name, Usage> = { codex: none, claude: none };
 const watching = new Set<() => void>();
@@ -14,8 +13,8 @@ const set = (name: Name, next: Partial<Usage>) => {
   watching.forEach((tell) => tell());
 };
 
-/** Asks the programs again. Numbers younger than `age` milliseconds are kept. */
-export const readUsage = (age = 0, names = NAMES) => names.forEach((name) => {
+/** Asks one program again. Numbers younger than `age` milliseconds are kept. */
+export const readUsage = (name: Name, age = 0) => {
   if (all[name].reading || Date.now() - all[name].readAt < age) return;
   set(name, { reading: true });
   const done = (next: Partial<Usage>) => set(name, { ...next, readAt: Date.now(), reading: false });
@@ -23,13 +22,13 @@ export const readUsage = (age = 0, names = NAMES) => names.forEach((name) => {
     (limits) => done({ limits, problem: "" }),
     (e) => done({ limits: [], problem: toFail(e).kind === "missing" ? "missing" : "unknown" }),
   );
-});
+};
 
 // Every plan, check, and exam uses some of the plan. Several calls close together are read once.
 let soonRead = 0;
 onAiUsed((name) => {
   clearTimeout(soonRead);
-  soonRead = window.setTimeout(() => readUsage(0, [name]), 1500);
+  soonRead = window.setTimeout(() => readUsage(name), 1500);
 });
 
 export const useUsage = () => useSyncExternalStore((tell) => (watching.add(tell), () => watching.delete(tell)), () => all);

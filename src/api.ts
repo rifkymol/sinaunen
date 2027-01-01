@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Kind } from "./document";
 
 export type Ai = { name: "codex" | "claude"; model: string; effort: string };
+export type Model = { id: string; name: string; efforts: string[]; default_effort: string; is_default: boolean };
 export type Found = { name: Ai["name"]; installed: boolean; signed_in: boolean };
 export type Limit = { minutes: number; left: number; resets_at: number | null; model: string };
 export type Status = "covered" | "partial" | "missing" | "wrong";
@@ -100,8 +101,14 @@ const asks = <T>(command: string, args: Record<string, unknown>) => invoke<T>(co
 export const api = {
   overview: () => saving.then(() => invoke<Overview>("overview")).then((o) => { chosen = o.ai; return o; }),
   usage: (name: Ai["name"]) => invoke<Limit[]>("usage", { name }),
+  models: (name: Ai["name"]) => invoke<Model[]>("models", { name }),
   findAi: () => invoke<Found[]>("find_ai"),
-  setAi: (ai: Ai) => invoke<void>("set_ai", { ai }),
+  // Waits its turn too, so the last choice always wins.
+  setAi: (ai: Ai) => {
+    const done = saving.then(() => invoke<void>("set_ai", { ai }));
+    saving = done.catch(() => {});
+    return done;
+  },
   importFile: (path: string) => invoke<[number, string, Kind]>("import_file", { path }),
   readFile: (course: number) => invoke<ArrayBuffer>("read_file", { course }),
   nearbyPicture: (path: string, src: string) => invoke<string>("nearby_picture", { path, src }),
