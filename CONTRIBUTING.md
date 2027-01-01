@@ -19,6 +19,7 @@ Follow [Run it](README.md#run-it) in the README. To keep test data away from you
 | `src/calendar.ts` | The progress squares |
 | `src-tauri/src/rules.rs` | When a chapter is passed |
 | `src-tauri/src/exam.rs` | The final exam |
+| `src-tauri/src/simplify.rs` | The easier explanation of a page |
 | `src-tauri/src/store.rs` | The database and the daily plan |
 | `src-tauri/src/ai.rs` | Running Claude Code and Codex |
 | `src-tauri/prompts/` | What we ask the AI, and the shape of its answers |

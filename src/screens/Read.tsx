@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import type { Chapter, Course } from "../api";
 import { change } from "../motion";
 import { Button, Square } from "../ui";
-import PdfPage from "./PdfPage";
+import PdfPage, { SimplifyButton } from "./PdfPage";
+import SimplePage from "./SimplePage";
 
 const clamp = (n: number, low: number, high: number) => Math.round(Math.max(low, Math.min(high, n)));
 // Kept while the app is open, so the next page or chapter looks the same.
@@ -17,6 +18,7 @@ export default function Read({ course, chapter, page, setPage, note, setNote, on
   const [side, setSide] = useState<"notes" | "earlier">("notes");
   const [scale, setScale] = useState(view.scale);
   const [dark, setDark] = useState(view.dark);
+  const [simple, setSimple] = useState(false);
   const [width, setWidth] = useState(view.side);
   Object.assign(view, { scale, dark, side: width });
 
@@ -25,7 +27,12 @@ export default function Read({ course, chapter, page, setPage, note, setNote, on
     const to = at + step;
     if (to > shown.last_page && !earlier) return onExplain();
     if (to < shown.first_page || to > shown.last_page) return;
-    change("page", () => (earlier ? setEarlier({ ...earlier, page: to }) : setPage(to)), step * 24, 0);
+    // Every page starts with the PDF. The simple version is there when it's needed.
+    change("page", () => {
+      setSimple(false);
+      if (earlier) setEarlier({ ...earlier, page: to });
+      else setPage(to);
+    }, step * 24, 0);
   };
   const turnRef = useRef(turn);
   turnRef.current = turn;
@@ -57,16 +64,21 @@ export default function Read({ course, chapter, page, setPage, note, setNote, on
               <Button look="plain" id="next-page" data-last={last ? "yes" : "no"} className="text-ink" disabled={last && !!earlier} onClick={() => turn(1)}>{last && !earlier ? "Explain it" : "Next"}</Button>
             </nav>
             <div className="flex items-center gap-4.5">
-              <Button look="plain" aria-pressed={dark} onClick={() => setDark(!dark)}>Dark page</Button>
-              <div role="group" aria-label="Zoom" className="flex items-center">
-                <Button look="plain" className="w-8" aria-label="Zoom out" disabled={scale <= 80} onClick={() => setScale(scale - 20)}>−</Button>
-                <span className="w-11 text-center">{scale}%</span>
-                <Button look="plain" className="w-8" aria-label="Zoom in" disabled={scale >= 200} onClick={() => setScale(scale + 20)}>+</Button>
-              </div>
+              {!simple && (
+                <>
+                  <Button look="plain" aria-pressed={dark} onClick={() => setDark(!dark)}>Dark page</Button>
+                  <div role="group" aria-label="Zoom" className="flex items-center">
+                    <Button look="plain" className="w-8" aria-label="Zoom out" disabled={scale <= 80} onClick={() => setScale(scale - 20)}>−</Button>
+                    <span className="w-11 text-center">{scale}%</span>
+                    <Button look="plain" className="w-8" aria-label="Zoom in" disabled={scale >= 200} onClick={() => setScale(scale + 20)}>+</Button>
+                  </div>
+                </>
+              )}
+              <SimplifyButton on={simple} set={setSimple} />
             </div>
           </div>
-          {earlier && <div className="mx-auto w-full max-w-[640px]"><Button look="link" onClick={() => change("page", () => setEarlier(undefined), 24, 0)}>Back to chapter {chapter.n}</Button></div>}
-          <div data-in=""><PdfPage course={course.id} page={at} scale={scale} dark={dark} /></div>
+          {earlier && <div className="mx-auto w-full max-w-[640px]"><Button look="link" onClick={() => change("page", () => { setSimple(false); setEarlier(undefined); }, 24, 0)}>Back to chapter {chapter.n}</Button></div>}
+          <div data-in="">{simple ? <SimplePage key={at} course={course.id} page={at} /> : <PdfPage course={course.id} page={at} scale={scale} dark={dark} />}</div>
         </article>
       </main>
       <aside data-in="" className="relative flex min-w-0 flex-col gap-2.5 border-l border-line px-7 py-12" style={{ flex: `1 1 ${width}px` }}>
@@ -82,7 +94,7 @@ export default function Read({ course, chapter, page, setPage, note, setNote, on
             <>
               {passed.map((c) => (
                 <Button key={c.id} look="plain" aria-pressed={earlier?.chapter.id === c.id} className="flex items-center gap-3 text-left"
-                  onClick={() => change("page", () => setEarlier({ chapter: c, page: c.first_page }), -24, 0)}><Square status="covered" />{c.title}</Button>
+                  onClick={() => change("page", () => { setSimple(false); setEarlier({ chapter: c, page: c.first_page }); }, -24, 0)}><Square status="covered" />{c.title}</Button>
               ))}
               <p className="mt-3.5 text-dim">Later chapters open when you pass this one.</p>
             </>

@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "text", "steps", "chart"],
+  "properties": {
+    "title": { "type": "string" },
+    "text": { "type": "array", "items": { "type": "string" } },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "note"],
+        "properties": {
+          "label": { "type": "string" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "chart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "unit", "numbers", "bars"],
+      "properties": {
+        "title": { "type": "string" },
+        "unit": { "type": "string" },
+        "numbers": { "type": "string", "enum": ["page", "example", "none"] },
+        "bars": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "value"],
+            "properties": {
+              "label": { "type": "string" },
+              "value": { "type": "number" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

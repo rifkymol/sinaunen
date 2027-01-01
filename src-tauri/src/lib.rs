@@ -2,13 +2,16 @@ mod ai;
 mod exam;
 mod plan;
 mod rules;
+mod simplify;
 mod store;
 mod study;
 
 use ai::{Ai, Fail, Found};
+use base64::{prelude::BASE64_STANDARD, Engine};
 use chrono::{Local, NaiveDate};
 use rusqlite::Connection;
 use serde::Serialize;
+use simplify::Simple;
 use std::{
     collections::HashSet,
     env, fs,
@@ -98,6 +101,13 @@ impl App {
 
     fn material(&self, chapter: i64) -> Answer<String> {
         Ok(self.store().chapter_pages(chapter)?.into_iter().map(|p| p.1).collect::<Vec<_>>().join("\n"))
+    }
+
+    /// Copying the simple version counts as copying too.
+    fn copied(&self, chapter: i64, text: &str, material: &str) -> Answer<bool> {
+        let simple = self.store().chapter_simple(chapter)?;
+        let simple = simple.iter().filter_map(|s| serde_json::from_str::<Simple>(s).ok()).map(|s| s.words());
+        Ok(std::iter::once(material.to_string()).chain(simple).any(|source| rules::copied(text, &source)))
     }
 }
 
@@ -204,6 +214,42 @@ fn prepare(app: State<App>, chapter: i64) -> Answer<()> {
     Ok(())
 }
 
+#[derive(Serialize)]
+struct SimplePage {
+    by_ai: String,
+    #[serde(flatten)]
+    content: Simple,
+}
+
+/// The simple version of a page that was made before, if there is one.
+#[tauri::command(async)]
+fn simple_page(app: State<App>, course: i64, page: u32) -> Answer<Option<SimplePage>> {
+    let saved = app.store().simple(course, page)?;
+    Ok(saved.and_then(|(by_ai, content)| {
+        Some(SimplePage {
+            by_ai,
+            content: serde_json::from_str(&content).ok()?,
+        })
+    }))
+}
+
+/// Writes the simple version of a page, or a new one. `image` is the page as a JPEG in base64.
+#[tauri::command(async)]
+fn simplify_page(app: State<App>, course: i64, page: u32, image: String) -> Answer<SimplePage> {
+    let (chapter, title) = app.store().reached(course, page)?.ok_or_else(|| no("This page opens with its chapter."))?;
+    let pages = app.store().chapter_pages(chapter)?;
+    let text = |n: u32| pages.iter().find(|p| p.0 == n).map_or("", |p| p.1.as_str());
+    let image = BASE64_STANDARD.decode(image).map_err(|_| no("This page couldn't be read."))?;
+    let old = app.store().simple(course, page)?.and_then(|s| serde_json::from_str(&s.1).ok());
+    let ai = app.ai()?;
+    let content = simplify::simplify(&ai, &title, text(page.saturating_sub(1)), text(page), &image, old.as_ref())?;
+    app.store().set_simple(course, page, ai.title(), &serde_json::to_string(&content)?)?;
+    Ok(SimplePage {
+        by_ai: ai.title().into(),
+        content,
+    })
+}
+
 #[tauri::command(async)]
 fn save_note(app: State<App>, chapter: i64, text: String) -> Answer<()> {
     Ok(app.store().save_note(chapter, &text)?)
@@ -235,7 +281,7 @@ fn check(app: State<App>, chapter: i64, text: String) -> Answer<Attempt> {
     })?;
     let outcome = match study::is_pass(&results) {
         false => "again",
-        true if rules::copied(text, &material) => "follow_up",
+        true if app.copied(chapter, text, &material)? => "follow_up",
         true => "passed",
     };
     let store = app.store();
@@ -259,7 +305,12 @@ fn claim(app: State<App>, attempt: i64, idea: i64, sentence: String) -> Answer<A
     let material = app.material(a.chapter_id)?;
     study::look_again(&app.ai()?, &material, idea, &a.text, &sentence, &mut a.results)?;
     if study::is_pass(&a.results) {
-        a.outcome = if rules::copied(&a.text, &material) { "follow_up" } else { "passed" }.into();
+        a.outcome = if app.copied(a.chapter_id, &a.text, &material)? {
+            "follow_up"
+        } else {
+            "passed"
+        }
+        .into();
     }
     app.store().update_attempt(&a, today())?;
     Ok(a)
@@ -396,6 +447,8 @@ pub fn run() {
             end_course,
             delete_course,
             prepare,
+            simple_page,
+            simplify_page,
             save_note,
             save_draft,
             check,

@@ -24,6 +24,8 @@ The choices that shape Sinaunen, and why. When one changes, we update it here.
 
 **Chapters passed early turn their own day green.** If you pass three chapters today, the next two days are already done.
 
+**The original page first, Simplify when you need it.** An AI explanation can leave something out or get it wrong. So the book stays the source, and the simple version is a helper for a hard page.
+
 **The exam asks new questions.** Everyone who reaches it has already explained every idea. So the exam puts those ideas into new situations instead of asking for the same explanation again.
 
 **A failed exam sends you back to the weak chapters only.** You see which questions you missed, but not the answers, because the next exam should still show what you know.

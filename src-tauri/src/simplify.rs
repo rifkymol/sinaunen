@@ -1,0 +1,155 @@
+//! An easier explanation of one page. It helps the learner, but explanations are still checked against the PDF.
+
+use crate::ai::{ask_about, Ai, Fail};
+use serde::{Deserialize, Serialize};
+use std::{sync::atomic::AtomicBool, time::Duration};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Simple {
+    pub title: String,
+    pub text: Vec<String>,
+    pub steps: Vec<Step>,
+    pub chart: Chart,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Step {
+    pub label: String,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Chart {
+    pub title: String,
+    pub unit: String,
+    /// "page", "picture", "example" or "none"
+    pub numbers: String,
+    pub bars: Vec<Bar>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bar {
+    pub label: String,
+    pub value: f64,
+}
+
+impl Simple {
+    /// Everything a learner could copy from it.
+    pub fn words(&self) -> String {
+        format!("{}\n{}", self.title, self.text.join("\n"))
+    }
+}
+
+/// Every number in a text. Both 1,200 and 1.200 are also read as 1200.
+fn numbers_in(text: &str) -> Vec<f64> {
+    text.split(|c: char| !c.is_ascii_digit() && c != '.' && c != ',')
+        .map(|n| n.trim_matches(['.', ',']))
+        .filter(|n| !n.is_empty())
+        .flat_map(|n| [n.replace(',', ""), n.replace(['.', ','], ""), n.replace(',', ".")])
+        .filter_map(|n| n.parse().ok())
+        .collect()
+}
+
+/// Leaves out drawings that can't be shown, and never lets made-up numbers pass as numbers from the page.
+fn tidy(mut s: Simple, page: &str) -> Option<Simple> {
+    s.title = s.title.trim().into();
+    s.text = s.text.iter().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
+    if s.title.is_empty() || s.text.is_empty() {
+        return None;
+    }
+    if !(2..=6).contains(&s.steps.len()) || s.steps.iter().any(|x| x.label.trim().is_empty()) {
+        s.steps.clear();
+    }
+    let bars = &s.chart.bars;
+    let whole = (2..=6).contains(&bars.len()) && bars.iter().all(|b| b.value.is_finite() && b.value >= 0.0 && !b.label.trim().is_empty());
+    if !whole || bars.iter().all(|b| b.value == 0.0) {
+        s.chart = Chart {
+            numbers: "none".into(),
+            ..Chart::default()
+        };
+    } else if s.chart.numbers == "page" {
+        let known = numbers_in(page);
+        if !bars.iter().all(|b| known.contains(&b.value)) {
+            // The text doesn't have them, so the AI can only have read them off the picture.
+            s.chart.numbers = "picture".into();
+        }
+    } else {
+        s.chart.numbers = "example".into();
+    }
+    Some(s)
+}
+
+/// `image` is the page as a JPEG, so drawings count too. `tried` is the version that didn't help enough.
+pub fn simplify(ai: &Ai, chapter: &str, before: &str, page: &str, image: &[u8], tried: Option<&Simple>) -> Result<Simple, Fail> {
+    let mut input = format!("<chapter>{chapter}</chapter>\n<page_before>\n{before}\n</page_before>\n<page>\n{page}\n</page>");
+    if let Some(old) = tried {
+        input += &format!("\n<already_tried>\n{}\n</already_tried>", old.words());
+    }
+    let reply: Simple = ask_about(
+        ai,
+        include_str!("../prompts/simplify.md"),
+        include_str!("../prompts/simplify.schema.json"),
+        &input,
+        Some(image),
+        &AtomicBool::new(false),
+        Duration::from_secs(180),
+    )?;
+    tidy(reply, page).ok_or_else(|| Fail::new("other", "The simple version came back empty. Try again."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn simple(steps: usize, numbers: &str, values: &[f64]) -> Simple {
+        Simple {
+            title: " A title ".into(),
+            text: vec!["One.".into(), "  ".into()],
+            steps: vec![
+                Step {
+                    label: "Step".into(),
+                    note: String::new()
+                };
+                steps
+            ],
+            chart: Chart {
+                title: "Chart".into(),
+                unit: "%".into(),
+                numbers: numbers.into(),
+                bars: values
+                    .iter()
+                    .map(|v| Bar {
+                        label: "Bar".into(),
+                        value: *v,
+                    })
+                    .collect(),
+            },
+        }
+    }
+
+    #[test]
+    fn drawings_that_make_no_sense_are_left_out() {
+        let s = tidy(simple(1, "page", &[5.0]), "5").unwrap();
+        assert_eq!((s.title.as_str(), s.text.len(), s.steps.len(), s.chart.bars.len()), ("A title", 1, 0, 0));
+        assert!(tidy(simple(0, "page", &[0.0, 0.0]), "0").unwrap().chart.bars.is_empty());
+        assert!(tidy(simple(0, "page", &[-1.0, 2.0]), "1 2").unwrap().chart.bars.is_empty());
+        assert!(tidy(
+            Simple {
+                text: vec![],
+                ..simple(0, "none", &[])
+            },
+            ""
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn made_up_numbers_are_never_shown_as_real() {
+        let from = |said, values: &[f64], page| tidy(simple(0, said, values), page).unwrap().chart.numbers;
+        assert_eq!(from("page", &[1200.0, 2.5], "It rose to 1,200 people, or 2.5%."), "page");
+        assert_eq!(from("page", &[1200.0, 2.5], "Naik menjadi 1.200 orang, atau 2,5%."), "page");
+        assert_eq!(from("page", &[30.0, 80.0], "Most of them exercise."), "picture");
+        assert_eq!(from("example", &[30.0, 80.0], "30 and 80"), "example");
+        assert_eq!(from("none", &[30.0, 80.0], "30 and 80"), "example");
+    }
+}

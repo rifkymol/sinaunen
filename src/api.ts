@@ -64,6 +64,14 @@ export type Question = {
 
 export type Exam = { id: number; course_id: number; status: "open" | "failed" | "passed"; need: number; questions: Question[]; reviewed: number[] };
 
+export type Simple = {
+  by_ai: string;
+  title: string;
+  text: string[];
+  steps: { label: string; note: string }[];
+  chart: { title: string; unit: string; numbers: "page" | "picture" | "example" | "none"; bars: { label: string; value: number }[] };
+};
+
 export type Overview = { today: string; ai: Ai | null; courses: Course[] };
 export type Fail = { kind: "limit" | "signed_out" | "missing" | "slow" | "cancelled" | "other"; message: string };
 
@@ -91,6 +99,8 @@ export const api = {
   endCourse: (course: number) => invoke<void>("end_course", { course }),
   deleteCourse: (course: number) => invoke<void>("delete_course", { course }),
   prepare: (chapter: number) => invoke<void>("prepare", { chapter }),
+  simplePage: (course: number, page: number) => invoke<Simple | null>("simple_page", { course, page }),
+  simplifyPage: (course: number, page: number, image: string) => invoke<Simple>("simplify_page", { course, page, image }),
   saveNote: (chapter: number, text: string) => save("save_note", { chapter, text }),
   saveDraft: (chapter: number, text: string) => save("save_draft", { chapter, text }),
   check: (chapter: number, text: string) => saving.then(() => invoke<Attempt>("check", { chapter, text })),

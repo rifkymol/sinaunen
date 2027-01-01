@@ -38,6 +38,9 @@ create table if not exists question (
   chapter_id integer not null references chapter on delete cascade, idea_id integer not null references idea on delete cascade,
   page integer not null, kind text not null, question text not null, options text not null, answer text not null,
   reply text not null default '', correct integer);
+create table if not exists simple (
+  course_id integer not null references course on delete cascade, page integer not null, by_ai text not null, content text not null,
+  primary key (course_id, page));
 create table if not exists setting (key text primary key, value text not null);
 ";
 
@@ -426,6 +429,49 @@ impl Store {
             .collect()
     }
 
+    /// The simple version of a page and the AI that wrote it.
+    pub fn simple(&self, course: i64, page: u32) -> Result<Option<(String, String)>> {
+        self.0
+            .query_row(
+                "select by_ai, content from simple where course_id = ?1 and page = ?2",
+                params![course, page],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+    }
+
+    pub fn set_simple(&self, course: i64, page: u32, by_ai: &str, content: &str) -> Result<()> {
+        self.0.execute(
+            "insert or replace into simple (course_id, page, by_ai, content) values (?1, ?2, ?3, ?4)",
+            params![course, page, by_ai, content],
+        )?;
+        Ok(())
+    }
+
+    /// The simple versions made for a chapter so far.
+    pub fn chapter_simple(&self, chapter: i64) -> Result<Vec<String>> {
+        self.0
+            .prepare("select s.content from simple s join chapter c on c.course_id = s.course_id where c.id = ?1 and s.page between c.first_page and c.last_page order by s.page")?
+            .query_map([chapter], |r| r.get(0))?
+            .collect()
+    }
+
+    /// The chapter a page belongs to, when the learner has reached it: (id, title).
+    pub fn reached(&self, course: i64, page: u32) -> Result<Option<(i64, String)>> {
+        let found: Option<(i64, String, bool)> = self
+            .0
+            .query_row(
+                "select id, title, passed_on is not null from chapter where course_id = ?1 and ?2 between first_page and last_page",
+                params![course, page],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        Ok(match found {
+            Some((id, title, passed)) if passed || self.is_open(id)? => Some((id, title)),
+            _ => None,
+        })
+    }
+
     pub fn ideas(&self, chapter: i64) -> Result<Vec<Idea>> {
         self.0
             .prepare("select id, idea, required, page from idea where chapter_id = ?1 order by id")?
@@ -775,6 +821,27 @@ mod tests {
         assert_eq!(due(&s), [day(6), day(7), day(8), day(9)]);
         s.roll(day(6)).unwrap();
         assert_eq!(slips(&s).len(), 2);
+    }
+
+    #[test]
+    fn only_pages_the_learner_has_reached_can_be_simplified() {
+        let (s, id, ids) = course();
+        assert_eq!(s.reached(id, 1).unwrap(), Some((ids[0], "Chapter 1".into())));
+        assert_eq!(s.reached(id, 2).unwrap(), None);
+        s.add_attempt(ids[0], day(4), "text", "ai", "passed", &[], "").unwrap();
+        assert!(s.reached(id, 1).unwrap().is_some() && s.reached(id, 2).unwrap().is_some());
+        assert_eq!(s.reached(id, 9).unwrap(), None);
+    }
+
+    #[test]
+    fn a_simple_page_is_kept_and_can_be_replaced() {
+        let (s, id, ids) = course();
+        s.set_simple(id, 1, "old", "{}").unwrap();
+        s.set_simple(id, 1, "new", "{1}").unwrap();
+        assert_eq!(s.simple(id, 1).unwrap(), Some(("new".into(), "{1}".into())));
+        assert_eq!((s.chapter_simple(ids[0]).unwrap().len(), s.chapter_simple(ids[1]).unwrap().len()), (1, 0));
+        s.delete_course(id).unwrap();
+        assert_eq!(s.simple(id, 1).unwrap(), None);
     }
 
     #[test]

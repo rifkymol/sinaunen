@@ -42,6 +42,15 @@ flowchart TD
 - **A second look can only help.** When two checks disagree, the better result counts.
 - **Copied text** means that at least 20 words and 60% of the explanation appear in the same order in the chapter.
 
+## Simplify
+
+1. **You ask for it, one page at a time.** The page always starts as the original PDF.
+2. **AI gets the page as text and as a picture,** so it can also explain a diagram or a chart.
+3. **Code checks the drawings.** If a number isn't in the page's text, the chart says "Read from the picture" or "Example numbers".
+4. **The result is saved,** so opening it again costs nothing. You can ask for another explanation.
+
+Your own explanation is still checked against the PDF. Copying the simple version counts as copying.
+
 ## The final exam
 
 1. **Code picks the ideas.** It spreads up to 15 questions over the chapters. In a new exam, the ideas you missed come first.

@@ -43,3 +43,15 @@ export async function readPages(pdf: Pdf): Promise<string[]> {
   }
   return pages;
 }
+
+/** One page as a JPEG in base64, sharp enough for the AI to read. */
+export async function pagePicture(course: number, n: number): Promise<string> {
+  const page = await (await openPdf(course)).getPage(n);
+  const plain = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({ scale: 1400 / Math.max(plain.width, plain.height) });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.floor(viewport.width);
+  canvas.height = Math.floor(viewport.height);
+  await page.render({ canvas, viewport }).promise;
+  return canvas.toDataURL("image/jpeg", 0.85).split(",")[1]!;
+}

@@ -1,7 +1,8 @@
 //! Runs the learner's own Claude Code or Codex. We never read, store or pass on their sign-in.
 
+use base64::{prelude::BASE64_STANDARD, Engine};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::{
     env,
     ffi::OsString,
@@ -155,9 +156,28 @@ fn explain(ai: &Ai, text: &str) -> Fail {
     Fail::new("other", last)
 }
 
-/// Asks one question and returns the answer in the shape of `schema`.
-/// The AI works in an empty folder. Claude Code gets no tools, and Codex runs in its read-only sandbox.
+/// Claude Code takes a picture only as a message in JSON.
+fn with_picture(input: &str, jpeg: &[u8]) -> String {
+    let source = json!({ "type": "base64", "media_type": "image/jpeg", "data": BASE64_STANDARD.encode(jpeg) });
+    let content = json!([{ "type": "image", "source": source }, { "type": "text", "text": input }]);
+    json!({ "type": "user", "message": { "role": "user", "content": content } }).to_string() + "\n"
+}
+
 pub fn ask<T: DeserializeOwned>(ai: &Ai, rules: &str, schema: &str, input: &str, stop: &AtomicBool, limit: Duration) -> Result<T, Fail> {
+    ask_about(ai, rules, schema, input, None, stop, limit)
+}
+
+/// Asks one question, with or without a picture, and returns the answer in the shape of `schema`.
+/// The AI works in an empty folder. Claude Code gets no tools, and Codex runs in its read-only sandbox.
+pub fn ask_about<T: DeserializeOwned>(
+    ai: &Ai,
+    rules: &str,
+    schema: &str,
+    input: &str,
+    jpeg: Option<&[u8]>,
+    stop: &AtomicBool,
+    limit: Duration,
+) -> Result<T, Fail> {
     if !ai.valid() {
         return Err(Fail::new("other", "Choose an AI in Settings first."));
     }
@@ -180,7 +200,11 @@ pub fn ask<T: DeserializeOwned>(ai: &Ai, rules: &str, schema: &str, input: &str,
             "--disable-slash-commands",
             "--no-session-persistence",
         ]);
-        cmd.args(["--output-format", "json", "--json-schema", &schema.to_string()]);
+        match jpeg {
+            Some(_) => cmd.args(["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]),
+            None => cmd.args(["--output-format", "json"]),
+        };
+        cmd.args(["--json-schema", &schema.to_string()]);
         cmd.arg("--system-prompt-file").arg(rules_file);
         if !ai.model.is_empty() {
             cmd.args(["--model", &ai.model]);
@@ -188,8 +212,17 @@ pub fn ask<T: DeserializeOwned>(ai: &Ai, rules: &str, schema: &str, input: &str,
         if !ai.effort.is_empty() {
             cmd.args(["--effort", &ai.effort]);
         }
-        let (_, out, err) = run(cmd, input, stop, limit)?;
-        let Ok(mut reply) = serde_json::from_str::<Value>(out.trim()) else {
+        let (_, out, err) = match jpeg {
+            Some(jpeg) => run(cmd, &with_picture(input, jpeg), stop, limit)?,
+            None => run(cmd, input, stop, limit)?,
+        };
+        // With a picture it reports every step on its own line. The result is the last one.
+        let last = if jpeg.is_some() {
+            out.trim().lines().last().unwrap_or_default()
+        } else {
+            out.trim()
+        };
+        let Ok(mut reply) = serde_json::from_str::<Value>(last) else {
             return Err(explain(ai, if err.trim().is_empty() { &out } else { &err }));
         };
         if reply["is_error"] == true {
@@ -208,7 +241,12 @@ pub fn ask<T: DeserializeOwned>(ai: &Ai, rules: &str, schema: &str, input: &str,
     if !ai.effort.is_empty() {
         cmd.args(["-c", &format!("model_reasoning_effort={}", ai.effort)]);
     }
-    cmd.arg("-");
+    if let Some(jpeg) = jpeg {
+        let file = dir.path().join("page.jpg");
+        fs::write(&file, jpeg)?;
+        cmd.arg("-i").arg(file);
+    }
+    cmd.args(["--", "-"]);
     let (ok, out, err) = run(cmd, &format!("{rules}\n\n{input}"), stop, limit)?;
     if !ok {
         return Err(explain(ai, if err.trim().is_empty() { &out } else { &err }));
