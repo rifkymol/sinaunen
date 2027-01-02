@@ -9,6 +9,8 @@ A desktop app that helps you finish the book you keep meaning to study. Add a PD
 
 *Sinaunen* is Javanese for "learn it!"
 
+![A short demo: read a chapter, explain it back, get hints, and pass](docs/screenshots/demo.gif)
+
 ![The plan: small squares for each day, a list of chapters, and today's chapter](docs/screenshots/plan.png)
 
 ## How it works
