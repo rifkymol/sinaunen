@@ -32,11 +32,15 @@ The line at the bottom always shows how much of your AI plan is left, so a check
 
 ![The full-screen moment after a chapter is passed](docs/screenshots/passed.png)
 
+## Download
+
+Get the installer for Windows, Mac, or Linux from the [latest release](https://github.com/rifkymol/sinaunen/releases/latest). The page also explains the warning your computer shows the first time, because the installers are not signed yet.
+
+You also need the [Claude Code CLI](https://code.claude.com) or the [Codex CLI](https://developers.openai.com/codex), installed and signed in with your own plan. You only need one, and you don't need the desktop app.
+
 ## Status
 
 Early, but it works from the first page to the final exam. It is developed and tested on Windows. On macOS and Linux, the code is checked automatically, and nobody has used the app for a full course there yet.
-
-Installers are being prepared. Until the first one is on the [releases page](https://github.com/rifkymol/sinaunen/releases), you run the app from the source code.
 
 Not done yet:
 
@@ -44,13 +48,13 @@ Not done yet:
 - [ ] Find good learning material with AI
 - [ ] Explain by voice
 
-## Run it
+## Run it from the source code
 
 You need:
 
 - [Node.js](https://nodejs.org) 22.13 or newer
 - [Rust](https://rustup.rs) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system
-- The [Claude Code CLI](https://code.claude.com) or the [Codex CLI](https://developers.openai.com/codex), installed and signed in. You only need one, and you don't need the desktop app.
+- The Claude Code CLI or the Codex CLI, as described under [Download](#download)
 
 ```sh
 git clone https://github.com/rifkymol/sinaunen.git
