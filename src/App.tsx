@@ -16,9 +16,13 @@ import Sidebar from "./screens/Sidebar";
 import Study from "./screens/Study";
 import WindowButtons, { mac } from "./screens/Window";
 import { Header } from "./ui";
+import { findUpdate } from "./update";
 
 // These screens need all the room and attention.
 const ALONE: Screen["at"][] = ["connect", "study", "exam"];
+// A restart for an update is only offered where no work is going on.
+const CALM: Screen["at"][] = ["home", "progress", "settings"];
+const HALF_A_DAY = 12 * 3600_000;
 
 export default function App() {
   const [data, setData] = useState<Overview>();
@@ -30,6 +34,13 @@ export default function App() {
       if (!d.ai) setScreen({ at: "connect" });
       setData(d);
     }, (e) => setProblem(toFail(e).message));
+  }, []);
+
+  useEffect(() => {
+    const look = () => void findUpdate(HALF_A_DAY);
+    look();
+    window.addEventListener("focus", look);
+    return () => window.removeEventListener("focus", look);
   }, []);
 
   // A new day can start while the app is open. The plan catches up when the learner comes back to it.
@@ -78,7 +89,7 @@ export default function App() {
             {screen.at === "settings" && <Settings />}
           </div>
         </div>
-        {screen.at !== "connect" && app.data.ai && <Footer ai={app.data.ai} />}
+        {screen.at !== "connect" && app.data.ai && <Footer ai={app.data.ai} calm={CALM.includes(screen.at)} />}
       </div>
     </AppContext.Provider>
   );

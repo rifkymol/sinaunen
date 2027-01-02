@@ -5,8 +5,9 @@ import { change } from "../motion";
 import { readUsage } from "../usage";
 import { Button, Header, plural, Problem, Scroll } from "../ui";
 import AiPicker from "./AiPicker";
+import Updates from "./Updates";
 
-const PAGES = [["ai", "AI and usage"], ["courses", "Courses"]] as const;
+const PAGES = [["ai", "AI and usage"], ["courses", "Courses"], ["updates", "Updates"]] as const;
 
 export default function Settings() {
   const { data, refresh } = useApp();
@@ -34,7 +35,7 @@ export default function Settings() {
               <p className="mt-1.5 mb-4 text-dim">This AI plans your course and checks your explanations, using your own plan.</p>
               <AiPicker ai={data.ai} onPick={pick} />
             </>
-          ) : (
+          ) : page === "updates" ? <Updates /> : (
             <>
               <h2 className="text-[28px] leading-tight font-semibold tracking-[-0.015em]">Courses</h2>
               <p className="mt-1.5 mb-4 text-dim">You take one course at a time. Ending it keeps your progress, so you can resume it later.</p>

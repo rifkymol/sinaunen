@@ -36,6 +36,8 @@ The line at the bottom always shows how much of your AI plan is left, so a check
 
 Get the installer for Windows, Mac, or Linux from the [latest release](https://github.com/rifkymol/sinaunen/releases/latest). The page also explains the warning your computer shows the first time, because the installers are not signed yet.
 
+From version 0.2.0 on, Sinaunen downloads new versions by itself and asks you to restart. If you have version 0.1.0, install the new version over it once. Your courses stay.
+
 You also need the [Claude Code CLI](https://code.claude.com) or the [Codex CLI](https://developers.openai.com/codex), installed and signed in with your own plan. You only need one, and you don't need the desktop app.
 
 ## Status
@@ -67,9 +69,11 @@ The first start takes a few minutes, because Rust builds everything once.
 
 ## Your data and your AI
 
-- Courses, explanations, and notes stay in one folder on your computer. There is no account and no server.
-- Sinaunen runs the Claude Code CLI or Codex CLI that is already on your computer, so it uses your own plan and its limits. It never reads your password or sign-in.
+- Courses, explanations, and notes are saved in one folder on your computer. They are not encrypted. Sinaunen has no account and no server of its own.
+- When it opens, and at most twice a day, the app asks GitHub if there is a new version. It sends nothing about you or your courses, but GitHub sees your internet address, like any website.
+- Sinaunen runs the Claude Code CLI or Codex CLI that is already on your computer, so it uses your own plan and its limits. It doesn't read your password or sign-in.
 - The text of your file, pictures of the pages when you simplify a chapter, and your explanations are sent to the AI you choose. Don't add material that you aren't allowed to share with it.
+- The AI gets no access to your files, the web, or your connected apps. [Security](SECURITY.md) explains what protects you and what doesn't.
 - AI can be wrong. If it missed something you did explain, press **I did explain this**, point at the sentence, and it looks again.
 
 Sinaunen is an independent project. It is not made or endorsed by Anthropic or OpenAI.

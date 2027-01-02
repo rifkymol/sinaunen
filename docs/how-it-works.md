@@ -76,9 +76,12 @@ After a missed day, the rest of the plan moves back. A day on which the AI itsel
 
 Links, styles and scripts are removed from Word and Markdown files before a page is saved. A Markdown file only gets pictures from its own folder, never from the internet.
 
-A file can contain text that tries to give the AI orders. So each question runs in a new, empty folder. Claude Code gets no tools at all, and Codex runs in its read-only sandbox. Answers must fit a fixed JSON shape, and the code checks them before it uses them.
+A file can contain text that tries to give the AI orders. So the AI gets nothing it could misuse, and each question runs in a new, empty folder. Answers must fit a fixed JSON shape, and the code checks them before it uses them.
 
-In the read-only sandbox, Codex can't change files but may still be able to read them. If you study a file from a source you don't trust, Claude Code is the safer choice.
+- **Claude Code** starts without tools. The only one left is the one it answers with.
+- **Codex** has many tools by default, such as a shell, web search, and the apps connected to ChatGPT. Its read-only sandbox doesn't cover all of them. So Sinaunen asks Codex for its list of features and turns off every one that reaches outside the question. If that list can't be read, nothing is sent. The sandbox stays on as a second lock.
+
+A new version of Codex can add a tool under a name that Sinaunen doesn't know. If you study a file from a source you don't trust, Claude Code is the safer choice. [Security](../SECURITY.md) lists what is protected and what isn't.
 
 ## How much of the plan is left
 
@@ -88,6 +91,12 @@ The app shows the limits of the AI you are using. It asks the program itself, an
 - **Claude Code:** `claude -p "/usage"` prints a report.
 
 The app reads the numbers when it opens, after each use of the AI, when you come back to the window after a few minutes, and when you press Refresh. They are not saved. Claude Code marks its report as experimental, so a new version can change it. If the app can't read the numbers, it says so and never guesses.
+
+## New versions
+
+When the app opens, and at most twice a day after that, it reads `latest.json` from the newest release on GitHub. If that version is newer, the app downloads it and checks its signature. A file that wasn't signed with the project's key is thrown away.
+
+Nothing is installed until you press "Restart to update". The button is hidden during a study session, an exam, and while a plan is being made. An app that you run from the source code never updates itself.
 
 ## Which models you can choose
 

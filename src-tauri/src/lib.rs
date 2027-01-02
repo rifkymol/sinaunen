@@ -6,6 +6,7 @@ mod rules;
 mod simplify;
 mod store;
 mod study;
+mod update;
 mod usage;
 
 use ai::{Ai, Fail, Found};
@@ -523,6 +524,8 @@ fn mark_seen(app: State<App>, course: i64) -> Answer<()> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Waiting::default())
         .setup(|app| {
             let home = match env::var_os("SINAUNEN_DATA_DIR") {
                 Some(dir) => PathBuf::from(dir),
@@ -580,7 +583,9 @@ pub fn run() {
             save_reply,
             hand_in,
             review,
-            mark_seen
+            mark_seen,
+            update::find_update,
+            update::install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running Sinaunen");

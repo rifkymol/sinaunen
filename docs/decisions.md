@@ -42,4 +42,6 @@ The choices that shape Sinaunen, and why. When one changes, we update it here.
 
 **Quiet screens, one big moment.** The app is dark and plain, so the chapter is the main thing you see. The celebration after a passed chapter is the exception. People who turn on reduced motion get still screens.
 
+**Updates download by themselves, but you choose when to restart.** An app that closes by itself could interrupt an explanation. So the download is quiet, and the restart is one button.
+
 **MIT license.** Anyone can use, change, and share the app.

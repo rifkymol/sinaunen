@@ -10,7 +10,10 @@ use std::{
     io::{Read, Write},
     path::PathBuf,
     process::{Child, Command, Stdio},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        OnceLock,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -158,6 +161,53 @@ fn run(mut cmd: Command, input: &str, stop: &AtomicBool, limit: Duration) -> Res
     Ok((status.success(), out.join().unwrap_or_default(), err.join().unwrap_or_default()))
 }
 
+/// What a Codex feature's name contains when it lets the AI do more than answer.
+const REACH: [&str; 11] = [
+    "shell",
+    "exec",
+    "apps",
+    "app_browser",
+    "browser",
+    "computer",
+    "plugin",
+    "hook",
+    "agent",
+    "mcp",
+    "image_gen",
+];
+
+/// The settings that take Codex's tools away. `list` is what `codex features list` prints: a name, its stage, and if it is on.
+/// Codex refuses a name it doesn't know, so only names from its own list are used. The list also follows the learner's
+/// settings, which we don't use, so a feature is turned off even when it says it already is.
+fn without_tools(list: &str) -> Vec<String> {
+    let names = list.lines().filter(|l| !l.contains(" removed ")).filter_map(|l| l.split_whitespace().next());
+    let reach = names.filter(|n| *n == "view_image" || REACH.iter().any(|r| n.contains(r)));
+    let mut off: Vec<String> = reach.flat_map(|n| ["--disable".into(), n.to_string()]).collect();
+    if !off.is_empty() {
+        off.extend(["-c".into(), "web_search=\"disabled\"".into()]);
+    }
+    off
+}
+
+/// Asks this version of Codex which features it has, once. Without an answer nothing is sent to it.
+fn codex_without_tools(stop: &AtomicBool) -> Result<&'static [String], Fail> {
+    static OFF: OnceLock<Vec<String>> = OnceLock::new();
+    if let Some(off) = OFF.get() {
+        return Ok(off);
+    }
+    let mut cmd = command("codex").ok_or_else(|| Fail::new("missing", "The Codex CLI isn't installed on this computer."))?;
+    cmd.args(["features", "list"]).current_dir(env::temp_dir());
+    let (ok, list, _) = run(cmd, "", stop, Duration::from_secs(20))?;
+    let off = without_tools(&list);
+    if !ok || off.is_empty() {
+        return Err(Fail::new(
+            "other",
+            "Update the Codex CLI first. Sinaunen can't turn off its tools in this version.",
+        ));
+    }
+    Ok(OFF.get_or_init(|| off))
+}
+
 /// Turns a program's own error text into something the screen can explain.
 fn explain(ai: &Ai, text: &str) -> Fail {
     let low = text.to_lowercase();
@@ -200,7 +250,7 @@ pub fn ask<T: DeserializeOwned>(ai: &Ai, rules: &str, schema: &str, input: &str,
 }
 
 /// Asks one question, with or without a picture, and returns the answer in the shape of `schema`.
-/// The AI works in an empty folder. Claude Code gets no tools, and Codex runs in its read-only sandbox.
+/// The AI works in an empty folder. Claude Code gets no tools. Codex gets them turned off, and runs in its read-only sandbox too.
 pub fn ask_about<T: DeserializeOwned>(
     ai: &Ai,
     rules: &str,
@@ -266,6 +316,7 @@ pub fn ask_about<T: DeserializeOwned>(
     let (schema_file, answer) = (dir.path().join("schema.json"), dir.path().join("answer.json"));
     fs::write(&schema_file, schema.to_string())?;
     cmd.args(["exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "-s", "read-only"]);
+    cmd.args(codex_without_tools(stop)?);
     cmd.arg("--output-schema").arg(schema_file).arg("-o").arg(&answer);
     if !ai.model.is_empty() {
         cmd.args(["-m", &ai.model]);
@@ -340,6 +391,18 @@ mod tests {
         assert!(!ai("codex", "--dangerous", "").valid());
         assert!(!ai("codex", "a b", "").valid());
         assert!(!ai("codex", "", "extreme").valid());
+    }
+
+    #[test]
+    fn codex_gets_no_tools_from_the_computer_or_connected_apps() {
+        let list = "apps                 stable             true\nshell_tool           stable             true\nbrowser_use          stable             false\nfast_mode            stable             true\nplugin_hooks         removed            false\nview_image           stable             true\n";
+        let off = without_tools(list).join(" ");
+        for name in ["apps", "shell_tool", "browser_use", "view_image"] {
+            assert!(off.contains(&format!("--disable {name} ")), "{name}");
+        }
+        assert!(off.contains("web_search=\"disabled\""));
+        assert!(!off.contains("fast_mode") && !off.contains("plugin_hooks"));
+        assert!(without_tools("error: unrecognized subcommand").is_empty());
     }
 
     #[test]

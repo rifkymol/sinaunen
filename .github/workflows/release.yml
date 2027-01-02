@@ -1,4 +1,5 @@
 # Builds the installers, tries each one, and adds them to a draft release.
+# Every file is signed, and latest.json tells installed apps about the new version once the draft is published.
 # Only maintainers can see a draft. It becomes public when one of them presses "Publish release" on GitHub.
 name: Release
 
@@ -18,6 +19,7 @@ jobs:
       contents: write
     outputs:
       tag: ${{ steps.draft.outputs.tag }}
+      version: ${{ steps.draft.outputs.version }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -38,6 +40,7 @@ jobs:
             gh release edit "$tag" --draft --target "$GITHUB_SHA" --notes-file .github/release-notes.md
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
     needs: draft
@@ -71,7 +74,23 @@ jobs:
         if: runner.os == 'macOS'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: npm ci
-      - run: npm run tauri build -- ${{ matrix.args }}
+      - run: npm run tauri build -- --config src-tauri/release.conf.json ${{ matrix.args }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+      - name: Sign the Debian package, if the build didn't
+        if: runner.os == 'Linux'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          deb=$(find src-tauri/target -path '*/bundle/*' -name '*.deb' -type f | head -1)
+          [ -s "$deb.sig" ] || npx tauri signer sign "$deb" > /dev/null
+      - name: Give the Mac update the same kind of name
+        if: runner.os == 'macOS'
+        run: |
+          cd src-tauri/target/universal-apple-darwin/release/bundle/macos
+          for end in app.tar.gz app.tar.gz.sig; do mv "Sinaunen.$end" "Sinaunen_${{ needs.draft.outputs.version }}_universal.$end"; done
       - name: Install it and see if it opens
         run: bash scripts/try-installer.sh
       - uses: actions/upload-artifact@v7
@@ -87,4 +106,28 @@ jobs:
       - name: Add it to the draft
         env:
           GH_TOKEN: ${{ github.token }}
-        run: find src-tauri/target -path '*/bundle/*' \( -name 'Sinaunen_*.*' -o -name 'third-party-licenses.txt' \) -type f -exec gh release upload "${{ needs.draft.outputs.tag }}" --clobber {} +
+        run: find src-tauri/target -path '*/bundle/*' ! -name '*.sig' \( -name 'Sinaunen_*.*' -o -name 'third-party-licenses.txt' \) -type f -exec gh release upload "${{ needs.draft.outputs.tag }}" --clobber {} +
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signatures-${{ runner.os }}
+          path: src-tauri/target/**/bundle/**/Sinaunen_*.sig
+          if-no-files-found: error
+          retention-days: 7
+
+  announce:
+    needs: [draft, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: signatures-*
+          path: signatures
+      - name: Write the file that installed apps look at
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/latest-json.mjs signatures "${{ needs.draft.outputs.version }}" > latest.json
+          gh release upload "${{ needs.draft.outputs.tag }}" --clobber latest.json

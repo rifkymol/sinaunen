@@ -145,6 +145,9 @@ export const api = {
   saveReply: (question: number, text: string) => save("save_reply", { question, text }),
   handIn: (course: number) => saving.then(() => asks<Exam>("hand_in", { course })),
   review: (course: number, chapter: number) => invoke<Exam>("review", { course, chapter }),
+  findUpdate: () => invoke<string | null>("find_update"),
+  // The app closes, so everything that was typed is saved first.
+  installUpdate: () => inTurn(() => invoke<void>("install_update")),
   markSeen: (course: number) => invoke<void>("mark_seen", { course }),
 };
 
