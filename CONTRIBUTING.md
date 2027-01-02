@@ -8,7 +8,7 @@ Bug reports, ideas, and code are all welcome.
 
 ## Set up
 
-Follow [Run it](README.md#run-it) in the README. To keep test data away from your own courses, set `SINAUNEN_DATA_DIR` to an empty folder before you start the app.
+Follow [Run it from the source code](README.md#run-it-from-the-source-code) in the README. To keep test data away from your own courses, set `SINAUNEN_DATA_DIR` to an empty folder before you start the app.
 
 ## Where things are
 
